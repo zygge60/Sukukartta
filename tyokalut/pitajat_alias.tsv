@@ -1,0 +1,178 @@
+# Pitäjien ja kaupunkien rinnakkaisnimet (Sukukartta)
+# Muoto: rinnakkaisnimi <TAB> pitäjä tai kaupunki sellaisena kuin se on kyläaineistossa tai kaupungit.tsv:ssä.
+# Isot ja pienet kirjaimet ovat samoja. Rakennusskripti tarkistaa, että kohde on olemassa, ja ilmoittaa tuntemattomat.
+# Taulukkoa voi täydentää; muutokset tulevat ohjelmaan, kun build.py ajetaan uudelleen.
+#
+# --- Uusimaa ---
+Helsinge	Helsingin pitäjä
+Helsinge socken	Helsingin pitäjä
+Helsingfors	Helsinki
+Esbo	Espoo
+Kyrkslätt	Kirkkonummi
+Sjundeå	Siuntio
+Ingå	Inkoo
+Karis	Karjaa
+Pojo	Pohja
+Tenala	Tenhola
+Ekenäs	Tammisaari
+Hangö	Hanko
+Lojo	Lohja
+Karislojo	Karjalohja
+Nummis	Nummi
+Vichtis	Vihti
+Högfors	Karkkila
+Tusby	Tuusula
+Sibbo	Sipoo
+Borgå	Porvoo
+Borgå socken	Porvoon pitäjä
+Borgå landskommun	Porvoo
+Pernå	Pernaja
+Lovisa	Loviisa
+Strömfors	Ruotsinpyhtää
+Västra Pyttis	Ruotsinpyhtää
+Väster Pyttis	Ruotsinpyhtää
+Wester Pyttis	Ruotsinpyhtää
+Östra Pyttis	Pyhtää
+Lappträsk	Lapinjärvi
+Mörskom	Myrskylä
+Artsjö	Artjärvi
+Borgnäs	Pornainen
+Hyvinge	Hyvinkää
+Träskända	Järvenpää
+Kervo	Kerava
+Vanda	Vantaa
+# --- Kymenlaakso, Etelä-Karjala, luovutettu Karjala ---
+Elimä	Elimäki
+Pyttis	Pyhtää
+Kymmene	Kymi
+Fredrikshamn	Hamina
+Vehkalax	Vehkalahti
+Vederlax	Virolahti
+Villmanstrand	Lappeenranta
+Lappvesi	Lappee
+Itis	Iitti
+Ithis	Iitti
+Walkiala	Valkeala
+Viborg	Viipuri
+Viborgs landskommun	Viipuri
+Kexholm	Käkisalmi
+Kivinebb	Kivennapa
+Nykyrka	Uusikirkko Vpl
+Muola	Muolaa
+Rautus	Rautu
+Kronoborg	Kurkijoki
+Sordavala	Sortavala
+# nykyiset venäjänkieliset nimet (Venäjä-merkintäiset paikat luovutetulla alueella)
+Vyborg	Viipuri
+Priozersk	Käkisalmi
+Primorsk	Koivisto
+Kamennogorsk	Antrea
+Svetogorsk	Jääski
+Suojarvi	Suojärvi
+Björkö	Koivisto
+S:t Andree	Antrea
+Nyslott	Savonlinna
+S:t Michel	Mikkeli
+Sankt Michel	Mikkeli
+# --- Varsinais-Suomi ---
+Åbo	Turku
+S:t Marie	Maaria
+S:t Karins	Kaarina
+Reso	Raisio
+Nådendal	Naantali
+Nousis	Nousiainen
+Virmo	Mietoinen
+Vemo	Vehmaa
+Nykyrko	Uusikirkko Tl
+Letala	Laitila
+Nystad	Uusikaupunki
+Gustavs	Kustavi
+Töfsala	Taivassalo
+Rimito	Rymättylä
+Pargas	Parainen
+Nagu	Nauvo
+Korpo	Korppoo
+Houtskär	Houtskari
+Kimito	Kemiö
+Hitis	Hiittinen
+Bjärnå	Perniö
+Pemar	Paimio
+Pikis	Piikkiö
+Sagu	Sauvo
+S:t Mårtens	Marttila
+Lundo	Lieto
+Pöytis	Pöytyä
+# --- Satakunta ---
+Björneborg	Pori
+Ulfsby	Ulvila
+Kumo	Kokemäki
+Raumo	Rauma
+Euraåminne	Eurajoki
+Sastmola	Merikarvia
+Påmark	Pomarkku
+Tyrvis	Tyrvää
+Hvittis	Huittinen
+Kjulo	Köyliö
+# --- Häme ja Pirkanmaa ---
+Tavastehus	Hämeenlinna
+Tammerfors	Tampere
+Birkala	Pirkkala
+Tavastkyro	Hämeenkyrö
+Lembois	Lempäälä
+Vesilax	Vesilahti
+Vånå	Vanaja
+Loppis	Loppi
+Jockis	Jokioinen
+Urdiala	Urjala
+Kuhmalax	Kuhmalahti
+Sahalax	Sahalahti
+Luopiois	Luopioinen
+Kuhmois	Kuhmoinen
+Gustav Adolfs	Hartola
+Korpilax	Korpilahti
+# --- Pohjanmaa ---
+Vasa	Vaasa
+Korsholm	Mustasaari
+Malax	Maalahti
+Solf	Sulva
+Petalax	Petolahti
+Närpes	Närpiö
+Östermark	Teuva
+Lappfjärd	Lapväärtti
+Kristinestad	Kristiinankaupunki
+Kaskö	Kaskinen
+Bötom	Karijoki
+Storå	Isojoki
+Ilmola	Ilmajoki
+Laihela	Laihia
+Lillkyro	Vähäkyrö
+Storkyro	Isokyrö
+Lappo	Lapua
+Vörå	Vöyri
+Oravais	Oravainen
+Nykarleby	Uusikaarlepyy
+Jeppo	Jepua
+Jakobstad	Pietarsaari
+Esse	Ähtävä
+Kronoby	Kruunupyy
+Terjärv	Teerijärvi
+Nedervetil	Alaveteli
+Gamlakarleby	Kokkola
+Karleby	Kaarlela
+Kelviå	Kälviä
+Lochteå	Lohtaja
+Himango	Himanka
+Brahestad	Raahe
+Uleåborg	Oulu
+Limingo	Liminka
+Ijo	Ii
+Torneå	Tornio
+Övertorneå	Ylitornio
+Nedertorneå	Alatornio
+Kajana	Kajaani
+# --- Savo, Karjala, Keski-Suomi ---
+Idensalmi	Iisalmi
+Laukas	Laukaa
+Kides	Kitee
+Libelits	Liperi
+Ilomants	Ilomantsi

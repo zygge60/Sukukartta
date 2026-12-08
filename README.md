@@ -1,2 +1,133 @@
-# Sukukartta
-Selaimessa toimiva ohjelma, jolla sukututkija voi sijoittaa sukututkimuksensa henkilöt ja elämäntapahtumat kartalle Kansallisarkiston paikkatietoaineiston *Suomen kylät 1540–1940* avulla.
+# Sukukartta – esivanhemmat Suomen kylät -kartalle
+
+**Versio 0.7.0** (8.12.2026) · vaihe 1, sukuhaarat, Genin raportit (PDF ja teksti), Suomen ulkopuolisten paikkojen tunnistus, karttakuvan tallennus, CSV-taulukot, käänteinen järjestys paikkamerkinnöissä ja omat koordinaatit
+
+Selaimessa toimiva ohjelma, jolla sukututkija voi sijoittaa sukututkimuksensa henkilöt ja elämäntapahtumat kartalle Kansallisarkiston paikkatietoaineiston *Suomen kylät 1540–1940* avulla. Ohjelma lukee GEDCOM-tiedoston sekä Genin esivanhempi- ja jälkipolviraportit PDF- tai tekstitiedostona, etsii jokaisen tapahtuman paikkamerkinnästä pitäjän ja kylän ja hakee niiden yhdistelmän aineiston 14 172 maakirjakylän joukosta.
+
+Ohjelma on yksi HTML-tiedosto, jonka sisällä ovat kyläaineisto, ohjelmakoodi, karttakirjasto ja PDF-kirjasto. Asennuksia tai palvelinta ei tarvita, ja sukutiedot käsitellään vain käyttäjän selaimessa.
+
+## Käyttö
+
+Ohjelman voi käyttää verkossa (GitHub Pages, tiedosto `index.html`) tai omalta koneelta:
+
+1. Lataa `sukukartta.html` (tai `index.html`, sisältö on sama) ja avaa se tuplaklikkaamalla. Ohjelma aukeaa selaimessa (Chrome, Edge tai Firefox).
+2. Valitse **Avaa tiedostot…** tai pudota tiedostot ikkunaan.
+3. Tarkista ehdotetut paikat **Paikat**-välilehdellä ja katso tulos kartalta.
+
+Sukutiedostot luetaan vain selaimessa: ne eivät lähde koneelta verkkoversiossakaan. Verkosta haetaan vain taustakartat. Tarkempi ohje on ohjelman Ohje-sivulla.
+
+## Ominaisuudet (vaihe 1)
+
+**Tiedostot**
+- GEDCOM 5.5, 5.5.1 ja 7.0 (merkistöt UTF-8, UTF-16, ANSI ja ANSEL). Paikka luetaan `PLAC`-kentästä ja Genin käyttämästä `ADDR`-rakenteesta (`ADR1`–`ADR3`, pitäjä `CITY`-kentästä). Paikan koordinaatit (`PLAC` → `MAP` → `LATI`/`LONG`) otetaan käyttöön, kun ne ovat enintään 5 km päässä merkinnästä tunnistetusta kylästä tai 10 km päässä pitäjän lähimmästä kylästä tai kun merkinnästä ei tunnisteta pitäjää. Kauempana olevat koordinaatit jäävät tarkistettaviksi (paikka näytetään tunnistetussa sijainnissa). Suomen ulkopuolisille paikoille koordinaatit voi ottaa käyttöön valinnalla *Käytä lähteen koordinaatteja*. Genin GEDCOM-viennissä koordinaatteja ei ole. Tapahtumat: syntymä, kaste, vihkiminen, kuulutus, asuinpaikka, muutto, kuolema, hautaus ja muut.
+- **Genin esivanhempiraportti** (*Ancestors of …*, suomeksi tai englanniksi) PDF- tai tekstitiedostona. Sukupolven numerosta ja rivien järjestyksestä päätellään vanhemmat; isän ja äidin roolit ratkaistaan sukupuolen (patronyymi, etunimi) perusteella.
+- **Genin jälkipolviraportti** (*Henkilön … jälkeläisiä*) **PDF-tiedostona**. Puolisorivit (`└ +Puoliso …; m. vihkiminen`) liitetään oikeaan henkilöön rivin sisennyksen avulla. Tekstimuotoisesta jälkipolviraportista sisennys puuttuu, joten lasten jälkeen tuleva toinen puoliso voidaan kohdistaa vain vuosilukujen perusteella. Ohjelma lukee tekstiversionkin ja näyttää nämä päätelmät tiedoston kortissa, mutta jälkipolviraportti kannattaa aina ladata Genistä PDF-muodossa. Selvitys luotettavuudesta: `docs/Genin_raporttien_luotettavuus.pdf`.
+- Raportissa toistuva henkilö (sukukato, sama puoliso kahdelle jälkeläiselle) yhdistetään yhdeksi henkilöksi.
+- PDF luetaan selaimessa upotetulla pdf.js-kirjastolla; tiedosto ei lähde koneelta.
+- **CSV-taulukot**: sarakkeet tunnistetaan otsikkorivin nimistä (erottimena pilkku, puolipiste tai sarkain). Henkilö riviä kohden, esim. YSJ.fi-sovelluksella Genistä haettu luettelo esipolvien synnyinpaikoista (*Sukupolvi, Nimi, Synnyinaika, Synnyinpaikka, Synnyinpaikan koordinaatit, Asuin- tai hautapaikka …*), tai tapahtuma riviä kohden (*Nimi, Tapahtuma, Aika, Paikka*, kuten ohjelman oma CSV-vienti). CSV:ssä ei ole sukulaisuussuhteita. Lähteen koordinaatit ovat varalla: kartalle sijoitetaan kyläaineistosta tunnistettu paikka, ja koordinaatteja käytetään vain, jos paikkaa ei tunnisteta (paikka jää silloin tarkistettavaksi). Pelkän maan tai maakunnan (*Finland*) paikkoja ei sijoiteta kartalle.
+- Useita tiedostoja voi avata yhtä aikaa. Kunkin tiedoston voi piilottaa kartalta tai poistaa.
+- **Elävät henkilöt jätetään kokonaan pois:** henkilö katsotaan eläväksi, jos hänellä ei ole kuolin- tai hautaustietoa ja hän on syntynyt alle 100 vuotta sitten. Puuttuva syntymävuosi arvioidaan vihkimisestä tai sukulaisista; jos sitäkään ei voi päätellä, henkilö jätetään pois varmuuden vuoksi.
+
+**Paikantunnistus**
+- Paikkamerkinnästä poistetaan maa, lääni, maakunta, numerot ja tilaa kuvaavat sanat (torppa, rusthålli, by, kylä…). *kk* ja *Kirkonkylä* tulkitaan pitäjän kirkonkyläksi.
+- Pitäjäksi kelpaavat aineiston kaikki pitäjät, kappelit ja kunnat kaikilta ajankohdilta 1550–2023, ruotsinkieliset rinnakkaisnimet (`tyokalut/pitajat_alias.tsv`) ja kaupungit (`tyokalut/kaupungit.tsv`). Pitäjäketju (esim. *Yrjölä, Messukylä, Tampere*) ja ilman pilkkua kirjoitettu pitäjä (*Teuva Kakkuri*) tunnistetaan.
+- Kylä haetaan pitäjän kylistä viidellä tasolla: tarkka nimi, vanha kirjoitusasu (normalisointi kuten Suomen kylät -haussa), nimen alkuosa, 1–2 kirjaimen ero ja sama nimi naapuripitäjässä enintään 15 km päässä. Talon ja kylän järjestyksellä ei ole väliä.
+- **Käänteinen järjestys** (*pitäjä, kylä, talo*): jos pitäjää edeltävistä osista ei löydy kylää, kylää haetaan pitäjän jälkeen olevista osista (*Orivesi, Pehula, Maunula* → Pehula). Jos merkinnässä on kaksi pitäjän nimeä eikä oikeanpuoleisimman pitäjän kylistä löydy mitään, kokeillaan toista pitäjää (*Orivesi Pajukanta Sakkola* → Oriveden Pajukanta). Käänteisessä järjestyksessä hyväksytään vain tarkka nimi tai vanha kirjoitusasu, pitäjän kaimakylä ohitetaan (*Haapasaari, Aspö*), toisiinsa liittyviä pitäjiä (*Kangasala, Orivesi*) ei vaihdeta, ja tulos merkitään aina tarkistettavaksi. Testitiedostoissa (6 346 erilaista merkintää) muutos koski 47 merkintää, jotka olivat aiemmin vain pitäjän tasolla.
+- Ehdokkaat pisteytetään tason, kylän olemassaoloajan ja tapahtumavuotta lähimmän pitäjätiedon perusteella. Jos kaksi kylää sopii yhtä hyvin, paikka merkitään tarkistettavaksi.
+- Pitäjätason tapahtumat sijoitetaan pitäjän kirkonkylään tai kaupungin keskustaan.
+- **Suomen ulkopuoliset paikat** tunnistetaan ennen pitäjän hyväksymistä, jotta esimerkiksi Inkerin *Lempaala* ei sekoitu Hämeen Lempääläksi. Paikka merkitään Suomen ulkopuoliseksi, jos merkinnässä on vieras maa tai Suomen ulkopuolinen alue (Inkeri, Itä-Karjala, Ruotsin läänit ja maakunnat, Yhdysvaltain osavaltiot …), jos pitäjän paikalla on Inkerin pitäjä tai ulkomainen kaupunki (Pietari, Tallinna, Tukholma …) tai jos lähteen koordinaatit ovat yli 40 km päässä lähimmästä maakirjakylästä. Venäjä-merkintäinen paikka hyväksytään, jos pitäjä tunnistetaan tarkasti (luovutettu Karjala, myös nykyiset nimet kuten *Vyborg* ja *Priozersk*). Ruotsi-merkintäinen paikka hyväksytään, jos merkinnässä on Suomen lääni tai maakunta (Ruotsin vallan aika). Suomen ulkopuolisia paikkoja ei sijoiteta kartalle; käyttäjä voi valita *Tulkitse Suomen paikaksi* tai, jos lähteessä on koordinaatit, *Käytä lähteen koordinaatteja*.
+
+**Tarkistus ja paikkasanasto**
+- Paikat-välilehdellä jokainen erilainen paikkamerkintä on kerran perusteluineen ja ehdokkaineen.
+- Paikan voi hyväksyä, valita ehdokkaista, hakea nimellä koko Suomesta, valita kartalta, jättää pitäjätasolle tai pois kartalta tai tulkita Suomen ulkopuoliseksi merkityn paikan Suomen paikaksi. Kun valittu kylä on toisessa pitäjässä, myös pitäjä vaihtuu.
+- **Omat koordinaatit:** paikan voi sijoittaa tarkkaan pisteeseen (talo, Suomen ulkopuolinen paikka) antamalla koordinaatit tai osoittamalla pisteen kartalta. Kelpaavat muodot: WGS84 desimaaliasteina tai asteina, minuutteina ja sekunteina, ETRS-TM35FIN (N ja E) ja YKJ (P ja I). Ohjelma näyttää tulkinnan ja lähimmän maakirjakylän ennen tallennusta. Pisteelle voi antaa selitteen, joka näkyy kartan merkin nimenä ja tallennetuissa tiedostoissa. Pitäjäksi tulee tunnistettu pitäjä, jos piste on sen kylien lähellä (15 km), muuten lähimmän kylän pitäjä (enintään 5 km).
+- Päätökset tallentuvat paikkasanastoon selaimen muistiin ja ovat voimassa myöhemmin avattavissa tiedostoissa. Sanaston voi tallentaa JSON-tiedostoon ja lukea toisella koneella.
+
+**Kartta**
+- Tapahtumat näkyvät paikkakohtaisina merkkeinä. Värit kertovat tapahtumien lajit, rengas pitäjätason paikan ja oranssi täplä tarkistamattomat ehdotukset. Lähennettäessä kaikki maakirjakylät näkyvät harmaina pisteinä.
+- Paikan kortissa ovat paikan tapahtumat sekä kylän tiedot kuten Suomen kylät -haussa: nimimuodot, pitäjät eri aikoina, linkit (mm. Vanhat kartat, Karjalan kartat, pitäjänkartta Astiassa) ja koordinaatit.
+- Taustakartat: Esrin maasto-, katu- ja ilmakuvakartta, OpenTopoMap ja Senaatin kartaston aikainen venäläinen topografikartta.
+- Henkilön valinta näyttää hänen tapahtumansa ja elämänpolkunsa kartalla.
+- **Sukuhaarat:** esivanhemmat voi jakaa vanhempien (isän ja äidin puoli) tai isovanhempien mukaan (neljä haaraa) ja värittää kartan merkit haaran mukaan. Kartalla voi näyttää vain valitun haaran tapahtumat. Haarat lasketaan juuren esivanhemmista; juureksi ohjelma ehdottaa henkilöä tai pariskuntaa, jolla on eniten esivanhempia (pariskunta = heidän lapsensa näkökulma, kun juurihenkilö itse on elossa ja jätetty pois). Henkilön tiedoissa näkyvät sukuhaara ja Sosa-numero, ja ne tallentuvat myös CSV- ja GeoJSON-tiedostoihin.
+- Suodatus tapahtumalajin, ajan, paikan tarkkuuden ja lähdetiedoston mukaan.
+
+**Tallennus**
+- **Karttakuva (PNG):** kartan näkyvä alue taustakarttoineen ja tapahtumamerkkeineen (myös sukuhaaravärit ja korostetun henkilön elämänpolku). Kuvan alareunassa ovat tapahtumien määrä, voimassa olevat rajaukset, värien selitys, mittakaava ja lähdetiedot. Kartta levitetään tallennuksen ajaksi koko ikkunan levyiseksi. Jos karttapalvelu ei salli kuvan kopiointia, kuva tallennetaan ilman taustakarttaa.
+- Kartalla näkyvät tapahtumat CSV- (Excel) ja GeoJSON-muodossa (QGIS), kaikki tapahtumat CSV-muodossa (myös suodatetut ja sijoittamattomat, sarake *näkyy kartalla*), paikkaluettelo tunnistuksineen CSV-muodossa sekä paikkasanasto JSON-muodossa.
+- Tapahtumatiedostoissa ovat henkilön nimi, tunniste (GEDCOMin tunnus, Genin GEDCOMissa profiilin numero; Genin raportissa tiedoston juokseva numero) ja elinvuodet, tapahtuma, paikka lähteessä, kylä, pitäjä, koordinaatit (WGS84 ja ETRS-TM35FIN), sijainnin tarkkuus (*kylä*, *pitäjä* ja sijoitustapa, *lähteen koordinaatit* tai *omat koordinaatit*) ja sijainnin selite. Ohjelman CSV-tiedoston voi avata uudelleen; henkilöt yhdistetään tunnisteen perusteella.
+
+## Kansion sisältö
+
+| Tiedosto | Sisältö |
+|---|---|
+| `sukukartta.html` | Ohjelma. Aineisto, ohjelmakoodi ja karttakirjasto ovat tiedoston sisällä. |
+| `index.html` | Sama ohjelma GitHub Pagesia varten |
+| `aineisto/` | Kansallisarkiston kyläaineisto *Suomen kylät 1540–1940* (CSV), josta ohjelma rakennetaan, ja sen lähdetiedot |
+| `tyokalut/build.py` | Rakennusskripti, joka tekee ohjelman kyläaineistosta ja pohjasta |
+| `tyokalut/pitajanimet.py` | Kyläaineiston pitäjämerkintöjen pilkkominen hakuavaimiksi (kappelit, genetiivit) |
+| `tyokalut/logiikka.js` | Jäsentimet, elävien poisjättö ja paikantunnistus (toimii myös Node.js:ssä) |
+| `tyokalut/pohja.html` | Käyttöliittymä |
+| `tyokalut/pitajat_alias.tsv` | Pitäjien ja kaupunkien rinnakkaisnimet (täydennettävissä) |
+| `tyokalut/kaupungit.tsv` | Kaupunkien keskipisteet |
+| `tyokalut/pitajankartasto_astia.tsv` | Pitäjänkartaston karttaluettelo (sama kuin Suomen kylät -haussa) |
+| `tyokalut/lib/` | Leaflet 1.9.4 -karttakirjasto ja sen lisenssi |
+| `tyokalut/lib/pdfjs/` | pdf.js 6.5.438 (Mozilla) PDF-tiedostojen lukemiseen ja sen lisenssi |
+| `testit/` | Testit: `testaa.js` (logiikka Node.js:llä), `vertaa.js` (kahden tiedoston sukulaisuussuhteiden vertailu), `vertaa_tunnistus.js` (kahden logiikkaversion paikkatunnistuksen vertailu), `pdf_node.js` (PDF:n luku Node.js:llä), `selaintesti.py`, `selaintesti2.py`, `selaintesti3.py`, `selaintesti_pdf.py`, `selaintesti_ulko.py`, `selaintesti_kuva.py`, `selaintesti_csv.py` ja `selaintesti_koord.py` (Playwright) sekä `uskottavuus.js` (luetun aineiston uskottavuustarkistus) |
+| `LICENSE` | Ohjelman lisenssi (MIT) |
+
+## Ohjelman rakentaminen
+
+Kyläaineisto luetaan tiedostosta `aineisto/Suomen_kylat_v1.csv`. Aja projektikansiossa:
+
+```
+python tyokalut/build.py
+```
+
+tai anna CSV-tiedoston polku: `python tyokalut/build.py polku/Suomen_kylat_v2.csv`. Skripti vaatii vain Pythonin (3.8 tai uudempi) vakiokirjaston ja kirjoittaa tiedostot `sukukartta.html` ja `index.html`. Käyttöliittymää muutetaan tiedostossa `tyokalut/pohja.html` ja tunnistusta tiedostossa `tyokalut/logiikka.js`.
+
+Jos kansio `tyokalut/lib/pdfjs` puuttuu, ohjelma rakennetaan ilman PDF-tukea.
+
+**Testit.** Testiaineistoja (sukututkimustiedostoja) ei ole repositoriossa tietosuojan vuoksi; käytä omia GEDCOM-tiedostojasi ja Genin raporttejasi. `python tyokalut/build.py --testidata` kirjoittaa aineiston tiedostoon `testit/aineisto.json`. Sen jälkeen `node testit/testaa.js tiedosto.ged tiedosto.txt raportti.pdf --paikat tulos.tsv` tulostaa tunnistuksen yhteenvedon ja kirjoittaa paikkakohtaiset tulokset.
+
+`node testit/vertaa_tunnistus.js vanha/logiikka.js tiedostot… [--tsv muutokset.tsv]` listaa paikkamerkinnät, joiden tunnistus muuttuu, kun `tyokalut/logiikka.js` korvaa vanhan version.
+
+`node testit/vertaa.js A B [--tarkat]` vertaa kahden tiedoston henkilöitä, vanhempi–lapsi- ja puolisosuhteita sekä syntymä- ja kuolinaikoja ja -paikkoja (esim. GEDCOM-vienti ja saman suvun Genin raportti). PDF-tiedostojen lukemiseen Node.js:ssä tarvitaan `npm install pdfjs-dist` tai ympäristömuuttuja `PDFJS_DIST`, joka osoittaa pdfjs-dist-pakettiin. Selaintestit tarvitsevat Playwrightin ja Chromen.
+
+## Tunnistuksen tarkkuus
+
+Testitiedostoilla (Genin GEDCOM, 250 henkilöä, 693 tapahtumaa; sama suku Genin esivanhempiraporttina, 227 henkilöä; Genin jälkipolviraportti 6 sukupolvesta, 185 henkilöä, kylään sijoittui 96 % kylätason merkinnöistä):
+
+| | GEDCOM | Esivanhempiraportti |
+|---|---:|---:|
+| Kylätason merkinnöistä kylään sijoittui | 88 % | 87 % |
+| Kaikista tapahtumista: kylä varma (tarkka nimi tai vanha kirjoitusasu) | 40 % | 58 % |
+| tarkistettava ehdotus | 8 % | 11 % |
+| vain pitäjä tiedossa tai kylää ei löytynyt | 41 % | 25 % |
+| ei paikkatietoa | 11 % | 6 % |
+
+Kylään sijoittumatta jääneet merkinnät ovat enimmäkseen taloja tai torppia (esim. Teuvalta aineistossa on vain 7 kylää). Keinotekoisella 6 000 paikan aineistolla, jossa oikea kylä tiedettiin, 96 % tunnistuksista oli oikein; väärin tunnistetuista 92 % oli merkitty tarkistettaviksi, ja varmoiksi merkityistä väärin oli 0,2 %. 30 000 henkilön GEDCOM-tiedosto käsitellään selaimessa noin neljässä sekunnissa.
+
+## Tunnetut rajoitukset
+
+- Kyläaineistossa ovat maakirjakylät, eivät talot eivätkä torpat. Talo sijoittuu kylänsä kohdalle tai, jos kylää ei ole merkinnässä, pitäjän kirkonkylään. Talon voi liittää kylään paikkasanastossa tai sijoittaa omiin koordinaatteihinsa.
+- Kansallisarkiston mukaan aineiston versio 1 on keskeneräinen. 768 kylältä puuttuvat koordinaatit; niiden tapahtumat näytetään pitäjän kohdalla.
+- PDF-tiedostoista luetaan Genin esivanhempi- ja jälkipolviraportit. Muiden ohjelmien PDF-raportteja ja HisKi-hakujen tuloksia ei vielä tueta.
+- Genin raporteissa on vain syntymä, kuolema ja (jälkipolviraportissa) vihkiminen. Kasteet, hautaukset ja kaikki paikan osat saa vain GEDCOM-viennistä. Jälkipolviraportista kannattaa käyttää PDF-versiota.
+- Sama henkilö eri tiedostoissa näkyy kahtena henkilönä (tiedostoja ei yhdistetä).
+- **Tietosuoja:** älä vie repositorioon omia sukutiedostojasi (`.ged`, `.txt`, `.pdf`). Tiedosto `.gitignore` estää niiden lisäämisen gitillä, mutta ei GitHubin selainlatauksessa.
+
+## Lähteet ja lisenssit
+
+- **Ohjelma:** © 2026 Jari Aro. MIT-lisenssi (`LICENSE`). Lisenssi koskee ohjelmakoodia; aineistoilla ja kirjastoilla on omat lisenssinsä alla.
+- **Kyläaineisto:** Kansallisarkisto, *Suomen kylät 1540–1940*, versio 1 (20.12.2023). CC BY 4.0. https://doi.org/10.5281/zenodo.10408884 (`aineisto/`, mukana myös valmiissa ohjelmassa)
+- **Paikannimet:** Maanmittauslaitoksen nimistöaineisto 2023_01, CC BY 4.0 (osana kyläaineistoa).
+- **Pitäjänkartaston luettelo:** Kansallisarkiston Astia-palvelu (haettu 26.11.2026).
+- **Taustakartat:** Esri, OpenTopoMap (CC BY-SA), © OpenStreetMapin tekijät (ODbL); venäläiset topografiset kartat © Maanmittauslaitos, jakelu CSC Paituli (CC BY 4.0).
+- **Linkit:** Vanhat kartat (vanhatkartat.fi), Karjalan kartat (Maanmittauslaitos); kartat eivät sisälly ohjelmaan.
+- **Karttakirjasto:** Leaflet 1.9.4, BSD 2-Clause -lisenssi (`tyokalut/lib/LEAFLET_LICENSE.txt`).
+- **PDF-kirjasto:** pdf.js 6.5.438 (Mozilla), Apache License 2.0 (`tyokalut/lib/pdfjs/LICENSE.txt`).
+
+## Tekijä
+
+Jari Aro  
+jari.t.aro (at) gmail.com

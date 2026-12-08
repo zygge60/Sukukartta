@@ -1,0 +1,1923 @@
+/* ======================================================================
+   Sukukartta – ohjelman logiikka
+   Kyläaineiston käsittely, tiedostojen jäsentimet, elävien henkilöiden
+   poisjättö ja paikantunnistus. Tiedosto ei käytä selaimen DOMia, joten
+   samaa koodia voi testata Node.js:llä (testit/testaa.js).
+   ====================================================================== */
+(function (root) {
+'use strict';
+
+/* ---------------- Koordinaattimuunnokset (JHS 154 / JHS 197, Suomen kylät -haku 1.1) ---------------- */
+const D2R = Math.PI / 180;
+const ELL = { GRS80: { a: 6378137, f: 1 / 298.257222101 }, INTL: { a: 6378388, f: 1 / 297 } };
+function tmSetup(ell) {
+  const { a, f } = ell, n = f / (2 - f);
+  return {
+    A1: a / (1 + n) * (1 + n * n / 4 + n ** 4 / 64),
+    e: Math.sqrt(2 * f - f * f),
+    hf: [n / 2 - 2 / 3 * n ** 2 + 5 / 16 * n ** 3 + 41 / 180 * n ** 4,
+         13 / 48 * n ** 2 - 3 / 5 * n ** 3 + 557 / 1440 * n ** 4,
+         61 / 240 * n ** 3 - 103 / 140 * n ** 4,
+         49561 / 161280 * n ** 4],
+    hi: [n / 2 - 2 / 3 * n ** 2 + 37 / 96 * n ** 3 - 1 / 360 * n ** 4,
+         1 / 48 * n ** 2 + 1 / 15 * n ** 3 - 437 / 1440 * n ** 4,
+         17 / 480 * n ** 3 - 37 / 840 * n ** 4,
+         4397 / 161280 * n ** 4]
+  };
+}
+const TMC = { GRS80: tmSetup(ELL.GRS80), INTL: tmSetup(ELL.INTL) };
+const PROJ = {
+  tm35: { ell: 'GRS80', lon0: 27, k0: 0.9996, fe: 500000 },
+  ykj: { ell: 'INTL', lon0: 27, k0: 1, fe: 3500000 },
+  gk: z => ({ ell: 'GRS80', lon0: z, k0: 1, fe: z * 1e6 + 500000 }),
+  kkj: z => ({ ell: 'INTL', lon0: 18 + 3 * z, k0: 1, fe: z * 1e6 + 500000 })
+};
+function tmFwd(lat, lon, p) {
+  const c = TMC[p.ell], phi = lat * D2R, l = (lon - p.lon0) * D2R;
+  const Q = Math.asinh(Math.tan(phi)) - c.e * Math.atanh(c.e * Math.sin(phi));
+  const beta = Math.atan(Math.sinh(Q));
+  const etap = Math.atanh(Math.cos(beta) * Math.sin(l));
+  const zetap = Math.asin(Math.sin(beta) * Math.cosh(etap));
+  let zeta = zetap, eta = etap;
+  for (let i = 0; i < 4; i++) {
+    const k = 2 * (i + 1);
+    zeta += c.hf[i] * Math.sin(k * zetap) * Math.cosh(k * etap);
+    eta += c.hf[i] * Math.cos(k * zetap) * Math.sinh(k * etap);
+  }
+  return [c.A1 * eta * p.k0 + p.fe, c.A1 * zeta * p.k0];
+}
+function tmInv(E, N, p) {
+  const c = TMC[p.ell];
+  const zeta = N / (c.A1 * p.k0), eta = (E - p.fe) / (c.A1 * p.k0);
+  let zp = zeta, ep = eta;
+  for (let i = 0; i < 4; i++) {
+    const k = 2 * (i + 1);
+    zp -= c.hi[i] * Math.sin(k * zeta) * Math.cosh(k * eta);
+    ep -= c.hi[i] * Math.cos(k * zeta) * Math.sinh(k * eta);
+  }
+  const beta = Math.asin(Math.sin(zp) / Math.cosh(ep));
+  const l = Math.asin(Math.tanh(ep) / Math.cos(beta));
+  const Q = Math.asinh(Math.tan(beta));
+  let Qp = Q + c.e * Math.atanh(c.e * Math.tanh(Q));
+  for (let i = 0; i < 6; i++) Qp = Q + c.e * Math.atanh(c.e * Math.tanh(Qp));
+  return [Math.atan(Math.sinh(Qp)) / D2R, p.lon0 + l / D2R];
+}
+function geo2ecef(lat, lon, ell) {
+  const { a, f } = ELL[ell], e2 = 2 * f - f * f, phi = lat * D2R, lam = lon * D2R;
+  const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2);
+  return [N * Math.cos(phi) * Math.cos(lam), N * Math.cos(phi) * Math.sin(lam), N * (1 - e2) * Math.sin(phi)];
+}
+function ecef2geo(X, Y, Z, ell) {
+  const { a, f } = ELL[ell], e2 = 2 * f - f * f, p = Math.hypot(X, Y);
+  let phi = Math.atan2(Z, p * (1 - e2));
+  for (let i = 0; i < 8; i++) {
+    const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2);
+    const h = p / Math.cos(phi) - N;
+    phi = Math.atan2(Z, p * (1 - e2 * N / (N + h)));
+  }
+  return [phi / D2R, Math.atan2(Y, X) / D2R];
+}
+const HELM = { t: [-96.062, -82.428, -121.753], r: [-4.801, -0.345, 1.376].map(s => s / 3600 * D2R), s: 1.496e-6 };
+function helmertKKJtoETRS([x, y, z]) {
+  const [rx, ry, rz] = HELM.r, m = 1 + HELM.s, t = HELM.t;
+  return [t[0] + m * (x + rz * y - ry * z), t[1] + m * (-rz * x + y + rx * z), t[2] + m * (ry * x - rx * y + z)];
+}
+function helmertETRStoKKJ([X, Y, Z]) {
+  const [rx, ry, rz] = HELM.r, m = 1 + HELM.s, t = HELM.t;
+  const x = (X - t[0]) / m, y = (Y - t[1]) / m, z = (Z - t[2]) / m;
+  return [x - rz * y + ry * z, rz * x + y - rx * z, -ry * x + rx * y + z];
+}
+const Koord = {
+  tm35ToWgs: (x, y) => tmInv(x, y, PROJ.tm35),
+  wgsToTm35: (lat, lon) => tmFwd(lat, lon, PROJ.tm35),
+  wgsToGK(lat, lon) { const z = Math.min(31, Math.max(19, Math.round(lon))); const [E, N] = tmFwd(lat, lon, PROJ.gk(z)); return { z, E, N, epsg: 3854 + z }; },
+  wgsToYKJ(lat, lon) {
+    const [kl, kn] = ecef2geo(...helmertETRStoKKJ(geo2ecef(lat, lon, 'GRS80')), 'INTL');
+    const [I, P] = tmFwd(kl, kn, PROJ.ykj); return { P, I };
+  },
+  wgsToKKJ(lat, lon, z) {
+    const [kl, kn] = ecef2geo(...helmertETRStoKKJ(geo2ecef(lat, lon, 'GRS80')), 'INTL');
+    const [E, N] = tmFwd(kl, kn, PROJ.kkj(z)); return { E, N };
+  },
+  ylj(lat, lon) {
+    const [kl, kn] = ecef2geo(...helmertETRStoKKJ(geo2ecef(lat, lon, 'GRS80')), 'INTL');
+    const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const z = cl(Math.floor((kn - 18) / 3 + 0.5), 0, 5);
+    const [E, N] = tmFwd(kl, kn, PROJ.kkj(z)), e = E - z * 1e6;
+    const C = cl(Math.floor((e - 420000) / 40000), 0, 3), n = N - 6620000, d2 = Math.floor(n / 120000), R = Math.floor((n - d2 * 120000) / 30000);
+    if (d2 < 0 || d2 > 9) return null;
+    const d3 = 1 + (C >= 2 ? 2 : 0) + (R >= 2 ? 1 : 0), d4 = 1 + (C % 2 ? 2 : 0) + (R % 2 ? 1 : 0);
+    const E0 = 420000 + C * 40000, N0 = 6620000 + d2 * 120000 + R * 30000;
+    let col = Math.floor((e - E0) / 10000); const edge = col < 0 || col > 3; col = cl(col, 0, 3);
+    const row = Math.floor((N - N0) / 10000), ss = col * 3 + row + 1;
+    const q = 'ABCD'[((e - E0 - col * 10000) >= 5000 ? 2 : 0) + ((N - N0 - row * 10000) >= 5000 ? 1 : 0)];
+    const l100 = `${z}${d2}${d3}${d4}`, l20 = String(ss).padStart(2, '0');
+    return { l100, l20, q, sheet: `${l100} ${l20}`, code: `${l100}${l20}${q}`, edge, extSheet: edge ? `${l100} ${13 + row}` : null };
+  }
+};
+function fmtDDM(v, pos, neg) {
+  const h = v >= 0 ? pos : neg; v = Math.abs(v);
+  let d = Math.floor(v), m = (v - d) * 60;
+  if (+m.toFixed(3) >= 60) { d += 1; m = 0; }
+  return `${h} ${d}° ${m.toFixed(3).padStart(6, '0')}'`;
+}
+function fmtDMS(v, pos, neg) {
+  const h = v >= 0 ? pos : neg; v = Math.abs(v);
+  let d = Math.floor(v), mf = (v - d) * 60, m = Math.floor(mf), s = (mf - m) * 60;
+  if (+s.toFixed(1) >= 60) { s = 0; m += 1; } if (m >= 60) { m = 0; d += 1; }
+  return `${d}°${String(m).padStart(2, '0')}'${s.toFixed(1).padStart(4, '0')}"${h}`;
+}
+function coordFormats(x, y) {
+  const [lat, lon] = Koord.tm35ToWgs(x, y);
+  const gk = Koord.wgsToGK(lat, lon), ykj = Koord.wgsToYKJ(lat, lon), ylj = Koord.ylj(lat, lon);
+  const r = n => Math.round(n);
+  return [
+    { k: 'ETRS-TM35FIN (EPSG:3067), N, E', v: `${y}, ${x}`, u: 'Karttapaikka, Paikkatietoikkuna – aineiston alkuperäiset koordinaatit' },
+    { k: 'ETRS-TM35FIN, x, y (itä ensin)', v: `${x}, ${y}`, u: 'QGIS ja muut paikkatieto-ohjelmat' },
+    { k: 'WGS84 desimaaliasteet (EPSG:4326)', v: `${lat.toFixed(6)}, ${lon.toFixed(6)}`, u: 'Google Maps, OpenStreetMap, puhelimet' },
+    { k: 'WGS84 asteet ja minuutit', v: `${fmtDDM(lat, 'N', 'S')} ${fmtDDM(lon, 'E', 'W')}`, u: 'GPS-laitteet, geokätköily' },
+    { k: 'WGS84 asteet, minuutit, sekunnit', v: `${fmtDMS(lat, 'N', 'S')} ${fmtDMS(lon, 'E', 'W')}`, u: 'Wikipedia, paperikartat' },
+    { k: `ETRS-GK${gk.z} (EPSG:${gk.epsg}), N, E`, v: `${r(gk.N)}, ${r(gk.E)}`, u: 'Kuntien kartat' },
+    { k: 'KKJ yhtenäiskoordinaatisto (YKJ, EPSG:2393), P, I', v: `${r(ykj.P)}, ${r(ykj.I)}`, u: 'Vanhat peruskartat (ennen 2005)' }
+  ].concat(ylj ? [{ k: 'Yleislehtijako: vanha peruskarttalehti 1:20 000', v: ylj.sheet, u: `Pitäjänkartasto (Astia), vanhat peruskartat – 1:10 000 -lehti ${ylj.code}` }] : []);
+}
+// YKJ (KKJ:n yhtenäiskoordinaatisto) -> WGS84: Newtonin iteraatio muunnoksen wgsToYKJ yli
+function ykjToWgs(P, I) {
+  let [lat, lon] = Koord.tm35ToWgs(I - 3000000, P);
+  for (let n = 0; n < 6; n++) {
+    const a = Koord.wgsToYKJ(lat, lon), h = 1e-5;
+    const dP = P - a.P, dI = I - a.I;
+    if (Math.abs(dP) < 0.001 && Math.abs(dI) < 0.001) break;
+    const b = Koord.wgsToYKJ(lat + h, lon), c = Koord.wgsToYKJ(lat, lon + h);
+    const j11 = (b.P - a.P) / h, j12 = (c.P - a.P) / h, j21 = (b.I - a.I) / h, j22 = (c.I - a.I) / h, det = j11 * j22 - j12 * j21;
+    lat += (j22 * dP - j12 * dI) / det; lon += (j11 * dI - j21 * dP) / det;
+  }
+  return [lat, lon];
+}
+/* Käyttäjän antamat koordinaatit tekstinä. Hyväksyy:
+   - WGS84 desimaaliasteina: "61.6114, 24.4476", "61,6114 24,4476", "N 61.6114 E 24.4476"
+   - WGS84 asteina, minuutteina ja sekunteina: 61°36'41"N 24°26'51"E, "N 61° 36.68' E 24° 26.86'", "61 36 41 24 26 51"
+   - ETRS-TM35FIN (N ja E kummassa järjestyksessä tahansa): "N 6833000 E 377000", "6833000, 377000"
+   - YKJ (vanhat peruskartat): "P 6836000 I 3377000"
+   Ilmansuunnat: N/P = pohjoinen, S = etelä, E/I = itä, W/L = länsi. Palauttaa { lat, lon, muoto, huom } tai { virhe }. */
+function lueKoordinaatit(txt) {
+  let t = String(txt ?? '').trim();
+  if (!t) return { virhe: 'Anna koordinaatit.' };
+  t = t.replace(/[‘’′`´]/g, "'").replace(/[“”″]/g, '"').replace(/''/g, '"').replace(/[º˚]/g, '°').replace(/[−–]/g, '-');
+  // Suorakulmaiset koordinaatit: kaksi 5–7-numeroista lukua (ei desimaaliosan jatkona)
+  const isot = [...t.matchAll(/(?<![\d.,])\d{5,7}(?:[.,]\d+)?(?!\d)/g)].map(m => +m[0].replace(',', '.'));
+  if (isot.length) {
+    if (isot.length !== 2) return { virhe: 'Suorakulmaisista koordinaateista tarvitaan kaksi lukua: pohjoinen (N) ja itä (E).' };
+    const n = isot.find(v => v >= 6500000 && v < 7900000);
+    const e = isot.find(v => v !== n);
+    if (n == null || e == null) return { virhe: 'Pohjoiskoordinaatin (N) pitää olla Suomen alueella välillä 6 500 000 – 7 900 000.' };
+    let lat, lon, muoto;
+    if (e >= 3000000 && e < 3900000) { [lat, lon] = ykjToWgs(n, e); muoto = 'YKJ (KKJ:n yhtenäiskoordinaatisto)'; }
+    else if (e >= 0 && e < 1000000) { [lat, lon] = Koord.tm35ToWgs(e, n); muoto = 'ETRS-TM35FIN'; }
+    else return { virhe: 'Itäkoordinaatti (E) ei sovi ETRS-TM35FIN- eikä YKJ-järjestelmään.' };
+    return { lat, lon, muoto };
+  }
+  // Asteet: desimaalipilkku pisteeksi, jos tekstissä ei ole pisteitä ("61,6114, 24,4476")
+  if (!t.includes('.')) t = t.replace(/(\d),(\d)/g, '$1.$2');
+  const tok = [];
+  const re = /(-?\d+(?:\.\d+)?)\s*([°'"])?|(?<![a-zåäö])([nsewpil])(?![a-zåäö])|([,;\/])/gi;
+  for (const m of t.matchAll(re)) {
+    if (m[1] != null) tok.push({ n: +m[1], neg: m[1].startsWith('-'), u: m[2] || '' });
+    else if (m[3]) tok.push({ h: m[3].toUpperCase() });
+    else tok.push({ sep: true });
+  }
+  const H = tok.filter(x => x.h);
+  let osat;
+  if (H.length === 2) {
+    const i1 = tok.indexOf(H[0]), i2 = tok.indexOf(H[1]);
+    const etu = !tok.slice(0, i1).some(x => x.n != null);           // "N 61 E 24" vai "61 N 24 E"
+    osat = etu ? [{ h: H[0].h, x: tok.slice(i1 + 1, i2) }, { h: H[1].h, x: tok.slice(i2 + 1) }] : [{ h: H[0].h, x: tok.slice(0, i1) }, { h: H[1].h, x: tok.slice(i1 + 1, i2) }];
+  } else if (H.length) return { virhe: 'Merkitse ilmansuunta (N ja E) joko molempiin koordinaatteihin tai ei kumpaankaan.' };
+  else {
+    const s = tok.findIndex(x => x.sep), nums = tok.filter(x => x.n != null);
+    if (s > 0 && tok.slice(0, s).some(x => x.n != null) && tok.slice(s + 1).some(x => x.n != null)) osat = [{ x: tok.slice(0, s) }, { x: tok.slice(s + 1) }];
+    else {
+      const d = nums.map((x, i) => x.u === '°' ? i : -1).filter(i => i >= 0);
+      const jako = d.length === 2 ? d[1] : nums.length % 2 === 0 && nums.length <= 6 ? nums.length / 2 : -1;
+      if (jako <= 0) return { virhe: 'Koordinaatteja ei tunnistettu. Anna leveys- ja pituusaste, esim. 61.6114, 24.4476.' };
+      osat = [{ x: nums.slice(0, jako) }, { x: nums.slice(jako) }];
+    }
+  }
+  let dms = false;
+  const arvot = osat.map(o => {
+    const nums = o.x.filter(x => x.n != null);
+    if (!nums.length || nums.length > 3) return null;
+    let d = null, mi = 0, se = 0;
+    if (nums.some(x => x.u)) { for (const x of nums) { if (x.u === "'") mi = x.n; else if (x.u === '"') se = x.n; else if (d == null) d = x.n; else return null; } }
+    else [d, mi = 0, se = 0] = nums.map(x => x.n);
+    if (d == null || mi < 0 || mi >= 60 || se < 0 || se >= 60) return null;
+    if (nums.length > 1) dms = true;
+    const neg = nums[0].neg;
+    let v = Math.abs(d) + mi / 60 + se / 3600;
+    if (neg || o.h === 'S' || o.h === 'W' || o.h === 'L') v = -v;
+    return { v, h: o.h };
+  });
+  if (arvot.some(a => !a)) return { virhe: 'Koordinaatteja ei tunnistettu: tarkista asteet, minuutit (alle 60) ja sekunnit (alle 60).' };
+  let [a, b] = arvot, huom = '';
+  const onLev = x => x.h === 'N' || x.h === 'S' || x.h === 'P';
+  let lat, lon;
+  if (a.h) {
+    if (onLev(a) === onLev(b)) return { virhe: 'Anna yksi pohjoinen (N) ja yksi itäinen (E) koordinaatti.' };
+    [lat, lon] = onLev(a) ? [a.v, b.v] : [b.v, a.v];
+  } else {
+    [lat, lon] = [a.v, b.v];
+    if (Math.abs(lat) <= 40 && lon >= 50 && lon <= 75) { [lat, lon] = [lon, lat]; huom = 'Pituusaste oli ensin, joten järjestys vaihdettiin.'; }
+  }
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return { virhe: 'Leveysasteen pitää olla välillä −90…90 ja pituusasteen välillä −180…180.' };
+  return { lat, lon, muoto: dms ? 'WGS84, asteet ja minuutit' : 'WGS84, desimaaliasteet', huom };
+}
+
+/* ---------------- Merkkijonot ---------------- */
+function fold(s) {
+  return String(s ?? '').toLowerCase().normalize('NFD')
+    .replace(/ä/g, 'ä').replace(/ö/g, 'ö').replace(/å/g, 'å')
+    .replace(/[̀-ͯ]/g, '').normalize('NFC').replace(/\s+/g, ' ').trim();
+}
+// Kirjoitusasun normalisointi (Suomen kylät -haku 1.1): w/v, c/k, th/t, kaksoiskirjaimet, -inen/-is, -lax/-la ym.
+function fuzzyKey(s) {
+  let t = fold(s).replace(/[^a-zåäöæøü]/g, '');
+  t = t.replace(/l[aä]x$/, 'la').replace(/inen$/, 'is').replace(/sch/g, 's').replace(/ch/g, 'k').replace(/ck/g, 'k')
+    .replace(/ph/g, 'f').replace(/qu/g, 'kv').replace(/q/g, 'k').replace(/w/g, 'v').replace(/x/g, 'ks').replace(/z/g, 's')
+    .replace(/c(?=[eiyäö])/g, 's').replace(/c/g, 'k').replace(/ij/g, 'i')
+    .replace(/å/g, 'o').replace(/[äæ]/g, 'a').replace(/[öø]/g, 'o').replace(/ü/g, 'y')
+    .replace(/b/g, 'p').replace(/d/g, 't').replace(/g/g, 'k').replace(/f/g, 'v')
+    .replace(/([^aeiouy])h/g, '$1').replace(/(.)\1+/g, '$1');
+  return t;
+}
+function lev(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = new Array(b.length + 1), cur = new Array(b.length + 1);
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i; let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < rowMin) rowMin = cur[j];
+    }
+    if (rowMin > max) return max + 1;
+    [prev, cur] = [cur, prev];
+  }
+  return prev[b.length];
+}
+const coll = typeof Intl !== 'undefined' ? new Intl.Collator('fi', { sensitivity: 'base' }) : { compare: (a, b) => (a < b ? -1 : a > b ? 1 : 0) };
+const YEARS = [1550, 1600, 1650, 1700, 1750, 1800, 1850, 1900, 1950, 2000, 2023];
+const nearestPeriod = y => { let b = 0; for (let i = 1; i < YEARS.length; i++) if (Math.abs(YEARS[i] - y) < Math.abs(YEARS[b] - y)) b = i; return b; };
+
+/* ---------------- Tapahtumatyypit ---------------- */
+const TYYPIT = {
+  synt: { nimi: 'Syntymä', lyh: 's.', ryhma: 's' },
+  kaste: { nimi: 'Kaste', lyh: 'kast.', ryhma: 's' },
+  vihk: { nimi: 'Vihkiminen', lyh: 'vih.', ryhma: 'v' },
+  kuul: { nimi: 'Kuulutus', lyh: 'kuul.', ryhma: 'v' },
+  kihl: { nimi: 'Kihlaus', lyh: 'kihl.', ryhma: 'v' },
+  ero: { nimi: 'Avioero', lyh: 'ero', ryhma: 'v' },
+  asui: { nimi: 'Asuinpaikka', lyh: 'as.', ryhma: 'a' },
+  asha: { nimi: 'Asuin- tai hautapaikka', lyh: 'as./haud.', ryhma: 'a' },
+  muutto: { nimi: 'Muutto', lyh: 'muutto', ryhma: 'a' },
+  ammatti: { nimi: 'Ammatti', lyh: 'amm.', ryhma: 'a' },
+  muu: { nimi: 'Muu tapahtuma', lyh: 'muu', ryhma: 'a' },
+  kuol: { nimi: 'Kuolema', lyh: 'k.', ryhma: 'k' },
+  haud: { nimi: 'Hautaus', lyh: 'haud.', ryhma: 'k' }
+};
+// Värit on valittu niin, että ne erottuvat maastokartan vihreästä, beigestä ja sinisestä sekä toisistaan
+const RYHMAT = {
+  s: { nimi: 'Syntymä ja kaste', vari: '#16a34a' },
+  v: { nimi: 'Vihkiminen', vari: '#e11d74' },
+  a: { nimi: 'Asuinpaikka ja muut', vari: '#f97316' },
+  k: { nimi: 'Kuolema ja hautaus', vari: '#5b21b6' }
+};
+
+/* ---------------- Päivämäärät ---------------- */
+const KK_GED = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
+const KK_FI = ['tammi', 'helmi', 'maalis', 'huhti', 'touko', 'kesä', 'heinä', 'elo', 'syys', 'loka', 'marras', 'joulu'];
+const KK_EN = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const KK_SV = ['januari', 'februari', 'mars', 'april', 'maj', 'juni', 'juli', 'augusti', 'september', 'oktober', 'november', 'december'];
+function pvm(vuosi, kk, pv, tarkkuus, teksti, vuosi2) {
+  const lajittelu = vuosi == null ? null : vuosi * 10000 + (kk || 0) * 100 + (pv || 0);
+  return { vuosi: vuosi ?? null, kk: kk || null, pv: pv || null, tarkkuus: tarkkuus || '', teksti: teksti || '', vuosi2: vuosi2 ?? null, lajittelu };
+}
+function pvmTeksti(d) {
+  if (!d || d.vuosi == null) return d && d.teksti ? d.teksti : '';
+  let s = d.pv && d.kk ? `${d.pv}.${d.kk}.${d.vuosi}` : d.kk ? `${KK_FI[d.kk - 1]}kuu ${d.vuosi}` : `${d.vuosi}`;
+  if (d.tarkkuus === 'noin') s = 'noin ' + s;
+  else if (d.tarkkuus === 'ennen') s = 'ennen ' + s;
+  else if (d.tarkkuus === 'jälkeen') s = s + ' jälkeen';
+  else if (d.tarkkuus === 'väli' && d.vuosi2) s = `${s}–${d.vuosi2}`;
+  return s;
+}
+function lueGedPvm(s) {
+  if (!s) return null;
+  let t = String(s).toUpperCase().replace(/@#D[A-Z ]+@/g, ' ').replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  const one = u => {
+    const m = /^(?:(\d{1,2}) )?(?:([A-Z]{3}) )?(\d{3,4})(?:\/\d{1,2})?$/.exec(u.trim());
+    if (!m) { const y = /(\d{3,4})/.exec(u); return y ? { y: +y[1] } : null; }
+    return { y: +m[3], m: m[2] ? KK_GED[m[2]] || null : null, d: m[1] ? +m[1] : null };
+  };
+  let tark = '', a, b;
+  let m;
+  if ((m = /^BET (.+) AND (.+)$/.exec(t)) || (m = /^FROM (.+) TO (.+)$/.exec(t))) { a = one(m[1]); b = one(m[2]); tark = 'väli'; }
+  else if ((m = /^(ABT|ABOUT|CA|CIRCA|EST|CAL|C\.) (.+)$/.exec(t))) { a = one(m[2]); tark = 'noin'; }
+  else if ((m = /^(BEF|BEFORE|TO) (.+)$/.exec(t))) { a = one(m[2]); tark = 'ennen'; }
+  else if ((m = /^(AFT|AFTER|FROM) (.+)$/.exec(t))) { a = one(m[2]); tark = 'jälkeen'; }
+  else if ((m = /^INT (.+)$/.exec(t))) { a = one(m[1]); }
+  else a = one(t);
+  if (!a) return pvm(null, null, null, '', s);
+  return pvm(a.y, a.m, a.d, tark, s, b ? b.y : null);
+}
+// Suomen-, englannin- ja ruotsinkieliset sanalliset päivämäärät (Genin raportit). Palauttaa [pvm, loppuosa] tai null.
+function lueTekstiPvm(s) {
+  const t = s.trim();
+  const fiKk = '(tammi|helmi|maalis|huhti|touko|kesä|heinä|elo|syys|loka|marras|joulu)kuu(?:ta|ssa|n)?';
+  const enKk = '(' + KK_EN.join('|') + '|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\\.?';
+  const kkNro = (nimi, lista) => { const f = fold(nimi); const i = lista.findIndex(k => f.startsWith(k.slice(0, 3))); return i >= 0 ? i + 1 : null; };
+  const P = [
+    [new RegExp(`^(noin|n\\.|ca\\.?|ennen|jälkeen)?\\s*(\\d{1,2})\\.\\s*${fiKk}\\s+(\\d{3,4})`, 'i'), m => pvm(+m[4], KK_FI.indexOf(fold(m[3])) + 1, +m[2], tarkFi(m[1]))],
+    [new RegExp(`^(noin|n\\.|ca\\.?|ennen)?\\s*${fiKk}\\s+(\\d{3,4})`, 'i'), m => pvm(+m[3], KK_FI.indexOf(fold(m[2])) + 1, null, tarkFi(m[1]))],
+    [/^(?:noin|n\.|ca\.?)\s+(\d{3,4})\s*[–-]\s*(\d{3,4})/i, m => pvm(+m[1], null, null, 'väli', '', +m[2])],
+    [/^ennen\s+vuotta\s+(\d{3,4})/i, m => pvm(+m[1], null, null, 'ennen')],
+    [/^vuoden\s+(\d{3,4})\s+jälkeen/i, m => pvm(+m[1], null, null, 'jälkeen')],
+    [/^(?:vuosien\s+)?(\d{3,4})\s*(?:–|-|ja)\s*(\d{3,4})(?:\s+välillä)?/i, m => pvm(+m[1], null, null, 'väli', '', +m[2])],
+    [/^(?:välillä|between)\s+(\d{3,4})\s+(?:ja|and)\s+(\d{3,4})/i, m => pvm(+m[1], null, null, 'väli', '', +m[2])],
+    [new RegExp(`^(circa|about|abt\\.?|before|after)?\\s*${enKk}\\s+(\\d{1,2}),?\\s+(\\d{3,4})`, 'i'), m => pvm(+m[4], kkNro(m[2], KK_EN), +m[3], tarkEn(m[1]))],
+    [new RegExp(`^(circa|about|abt\\.?|before|after)?\\s*(\\d{1,2})\\.?\\s+${enKk}\\s+(\\d{3,4})`, 'i'), m => pvm(+m[4], kkNro(m[3], KK_EN), +m[2], tarkEn(m[1]))],
+    [new RegExp(`^(circa|about|abt\\.?|before|after)?\\s*${enKk}\\s+(\\d{3,4})`, 'i'), m => pvm(+m[3], kkNro(m[2], KK_EN), null, tarkEn(m[1]))],
+    [/^(\d{1,2})\.(\d{1,2})\.(\d{3,4})/, m => pvm(+m[3], +m[2], +m[1], '')],
+    [/^(noin|n\.|ca\.?|c\.|circa|about|abt\.?|ennen|before|bef\.?|jälkeen|after|aft\.?)\s+(\d{3,4})/i, m => pvm(+m[2], null, null, tarkFi(m[1]) || tarkEn(m[1]))],
+    [/^(\d{3,4})(?!\d)/, m => pvm(+m[1], null, null, '')]
+  ];
+  for (const [re, f] of P) {
+    const m = re.exec(t);
+    if (m) { const d = f(m); d.teksti = m[0].trim(); return [d, t.slice(m[0].length)]; }
+  }
+  return null;
+}
+function tarkFi(w) { w = fold(w || ''); return /^(noin|n\.|ca)/.test(w) ? 'noin' : w === 'ennen' ? 'ennen' : w === 'jälkeen' ? 'jälkeen' : ''; }
+function tarkEn(w) { w = fold(w || ''); return /^(circa|about|abt|c\.|ca)/.test(w) ? 'noin' : /^(before|bef)/.test(w) ? 'ennen' : /^(after|aft)/.test(w) ? 'jälkeen' : ''; }
+
+/* ---------------- Merkistöt ---------------- */
+const ANSEL_SPEC = { 0xA1: 'Ł', 0xA2: 'Ø', 0xA3: 'Đ', 0xA4: 'Þ', 0xA5: 'Æ', 0xA6: 'Œ', 0xA7: 'ʹ', 0xA8: '·', 0xA9: '♭', 0xAA: '®', 0xAB: '±', 0xAC: 'Ơ', 0xAD: 'Ư', 0xAE: 'ʼ', 0xB0: 'ʻ', 0xB1: 'ł', 0xB2: 'ø', 0xB3: 'đ', 0xB4: 'þ', 0xB5: 'æ', 0xB6: 'œ', 0xB7: 'ʺ', 0xB8: 'ı', 0xB9: '£', 0xBA: 'ð', 0xBC: 'ơ', 0xBD: 'ư', 0xC0: '°', 0xC1: 'ℓ', 0xC2: '℗', 0xC3: '©', 0xC4: '♯', 0xC5: '¿', 0xC6: '¡', 0xC7: 'ß', 0xC8: '€', 0xCF: 'ß' };
+const ANSEL_COMB = { 0xE0: '̉', 0xE1: '̀', 0xE2: '́', 0xE3: '̂', 0xE4: '̃', 0xE5: '̄', 0xE6: '̆', 0xE7: '̇', 0xE8: '̈', 0xE9: '̌', 0xEA: '̊', 0xEB: '︠', 0xEC: '︡', 0xED: '̕', 0xEE: '̋', 0xEF: '̐', 0xF0: '̧', 0xF1: '̨', 0xF2: '̣', 0xF3: '̤', 0xF4: '̥', 0xF5: '̳', 0xF6: '̲', 0xF7: '̦', 0xF8: '̜', 0xF9: '̮', 0xFA: '︢', 0xFB: '︣', 0xFE: '̓' };
+function anselDecode(b) {
+  let out = '', pend = '';
+  for (let i = 0; i < b.length; i++) {
+    const c = b[i];
+    if (ANSEL_COMB[c]) { pend += ANSEL_COMB[c]; continue; }
+    const ch = c < 0x80 ? String.fromCharCode(c) : (ANSEL_SPEC[c] || '�');
+    out += ch + pend; pend = '';
+  }
+  return out.normalize('NFC');
+}
+function dekoodaa(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  const td = (enc, opt) => new TextDecoder(enc, opt);
+  if (b[0] === 0xEF && b[1] === 0xBB && b[2] === 0xBF) return { teksti: td('utf-8').decode(b.subarray(3)), merkisto: 'UTF-8' };
+  if (b[0] === 0xFF && b[1] === 0xFE) return { teksti: td('utf-16le').decode(b.subarray(2)), merkisto: 'UTF-16' };
+  if (b[0] === 0xFE && b[1] === 0xFF) return { teksti: td('utf-16be').decode(b.subarray(2)), merkisto: 'UTF-16' };
+  if (b.length > 3 && b[1] === 0 && b[3] === 0) return { teksti: td('utf-16le').decode(b), merkisto: 'UTF-16' };
+  if (b.length > 3 && b[0] === 0 && b[2] === 0) return { teksti: td('utf-16be').decode(b), merkisto: 'UTF-16' };
+  let head = '';
+  for (let i = 0; i < Math.min(b.length, 6000); i++) head += String.fromCharCode(b[i]);
+  const m = /\n\s*1\s+CHAR\s+(\S+)/.exec(head);
+  const ch = m ? m[1].toUpperCase() : '';
+  if (ch === 'ANSEL') {
+    // Jotkin ohjelmat merkitsevät ANSELiksi tiedoston, joka on oikeasti UTF-8:aa
+    try { return { teksti: td('utf-8', { fatal: true }).decode(b), merkisto: 'UTF-8 (merkitty ANSEL)' }; } catch (e) { /* oikea ANSEL */ }
+    return { teksti: anselDecode(b), merkisto: 'ANSEL' };
+  }
+  try { return { teksti: td('utf-8', { fatal: true }).decode(b), merkisto: 'UTF-8' }; }
+  catch (e) { return { teksti: td('windows-1252').decode(b), merkisto: 'windows-1252 (ANSI)' }; }
+}
+
+/* ---------------- Nimet ---------------- */
+function nimiOsiin(n) {
+  n = String(n || '').replace(/\s+/g, ' ').trim();
+  const m = /^(.*?)\/(.*?)\/(.*)$/.exec(n);
+  if (m) { const etu = (m[1] + ' ' + m[3]).replace(/\s+/g, ' ').trim(); return { etu, suku: m[2].trim() }; }
+  return { etu: n, suku: '' };
+}
+// Sukupuoli nimestä: patronyymi (-poika/-tytär) on vahvin vihje, sitten yleiset etunimet, sitten -dotter ja patronyymin -son
+const NAISET = new Set('maria anna helena kaisa kristiina christina stiina eeva eva liisa elisabet lisa margareta marketta riitta brita kreeta greta ida aina hilja lempi saima saimi sylvi irma helmi helga anja martta aune elvi impi tilda katri katariina kaarina meeri eini arja leila sanni elsa tyyne fanny josefina hilda amanda matilda sandra emma elin ester leena lena annaliisa aino eeti agneta valpuri walborg beata klaara susanna saara sofia kustaava johanna karoliina wilhelmina vilhelmiina elina kerttu agata maija vappu juliana hedvig ulriika liisi priita kirsti anni aili alma hanna hulda selma senja siiri tekla vieno vilma tuulikki kyllikki marjatta sinikka eila raili raija pirkko ritva tuula marja'.split(' '));
+const MIEHET = new Set('matti juho johan johannes antti erkki erik eric heikki henrik mikko mikael pekka petter taneli daniel aatami adam sylvester sylvesteri otto oskar elias iisakki isak isaac jakob jaakko taavetti david vilhelm artturi artur eero taavi herman nestori richard rikhard sulo verner toivo martti lauri kalle kaarle kaarlo eino einar einari edvard aarne vihtori jalmari viljo kauko pertti paavo olavi viktor teuvo tuomas yrjö aapo abraham markus samuli risto tahvo paavali eevert aake seelim helge veikko lars lassi juhana gabriel simo sipi sigfrid tobias pietari pietar perttu jooseppi joonas jonas klemetti kustaa gustaf fredrik frans emil oskari väinö urho uuno arvo onni reino tauno lauri aleksanteri aleksander ivan nikolai feodor muisto voipa'.split(' '));
+function sukupuoliNimesta(n) {
+  const sanat = fold(n).replace(/[(),]/g, ' ').split(/\s+/).filter(Boolean);
+  for (const w of sanat) { if (/(tytär|vaimo|emäntä|hustru|dotter)$/.test(w)) return 'F'; if (/(poika|isäntä)$/.test(w)) return 'M'; }
+  for (const w of sanat.slice(0, 2)) { if (NAISET.has(w)) return 'F'; if (MIEHET.has(w)) return 'M'; }
+  for (const w of sanat) if (/(dotter|dottir|sdr|dr\.?)$/.test(w)) return 'F';
+  // -son vain patronyymin paikalla: viimeisenä sanana se on usein sukunimi, jota myös naimisissa olevat naiset
+  // käyttävät (Kristina Lovisa Mattsson)
+  for (const w of sanat.slice(0, -1)) if (/(sson|son)$/.test(w) && w.length > 5) return 'M';
+  return '';
+}
+
+/* ---------------- GEDCOM ---------------- */
+const GED_EV = { BIRT: 'synt', CHR: 'kaste', BAPM: 'kaste', DEAT: 'kuol', BURI: 'haud', CREM: 'haud', RESI: 'asui', EMIG: 'muutto', IMMI: 'muutto', CENS: 'asui', OCCU: 'ammatti', EVEN: 'muu', CONF: 'muu', FCOM: 'muu', GRAD: 'muu', EDUC: 'muu', PROB: 'muu', WILL: 'muu', ADOP: 'muu', NATU: 'muu', ORDN: 'muu', RETI: 'muu', _MILT: 'muu', MILI: 'muu' };
+const GED_FAM_EV = { MARR: 'vihk', MARB: 'kuul', MARL: 'kuul', ENGA: 'kihl', DIV: 'ero', EVEN: 'muu', RESI: 'asui' };
+function gedPuu(teksti) {
+  const roots = [], stack = [];
+  const lines = teksti.split(/\r\n|\r|\n/);
+  let virheet = 0;
+  for (const raw of lines) {
+    const line = raw.replace(/^﻿/, '');
+    if (!line.trim()) continue;
+    const m = /^\s*(\d+)\s+(?:(@[^@]+@)\s+)?([A-Za-z0-9_]+)(?: ([\s\S]*))?$/.exec(line);
+    if (!m) { virheet++; continue; }
+    const lvl = +m[1], tag = m[3].toUpperCase(), val = m[4] ?? '';
+    if (tag === 'CONC' || tag === 'CONT') {
+      const p = stack[lvl - 1];
+      if (p) p.val += (tag === 'CONT' ? '\n' : '') + val;
+      continue;
+    }
+    const node = { lvl, xref: m[2] || null, tag, val, ch: [] };
+    if (lvl === 0) roots.push(node);
+    else if (stack[lvl - 1]) stack[lvl - 1].ch.push(node);
+    else { virheet++; continue; }
+    stack[lvl] = node; stack.length = lvl + 1;
+  }
+  return { roots, virheet };
+}
+const lapsi = (n, tag) => n.ch.find(c => c.tag === tag);
+const lapset = (n, tag) => n.ch.filter(c => c.tag === tag);
+function gedKoord(v, neg) {
+  if (!v) return null;
+  const m = /^([NSEW])?\s*(-?\d+(?:[.,]\d+)?)/i.exec(v.trim());
+  if (!m) return null;
+  let x = parseFloat(m[2].replace(',', '.'));
+  if (m[1] && neg.includes(m[1].toUpperCase())) x = -x;
+  return isFinite(x) ? x : null;
+}
+function gedPaikka(ev) {
+  const osat = [];
+  let pitaja = null, maa = null, lat = null, lon = null;
+  const plac = lapsi(ev, 'PLAC');
+  if (plac) {
+    if (plac.val) osat.push(...plac.val.split(',').map(s => s.trim()).filter(Boolean));
+    const map = lapsi(plac, 'MAP');
+    if (map) { lat = gedKoord((lapsi(map, 'LATI') || {}).val, 'S'); lon = gedKoord((lapsi(map, 'LONG') || {}).val, 'W'); }
+  }
+  const addr = lapsi(ev, 'ADDR');
+  if (addr) {
+    if (addr.val) osat.push(...addr.val.split(/[\n,]/).map(s => s.trim()).filter(Boolean));
+    for (const t of ['ADR1', 'ADR2', 'ADR3']) { const n = lapsi(addr, t); if (n && n.val.trim()) osat.push(...n.val.split(',').map(s => s.trim()).filter(Boolean)); }
+    const st = lapsi(addr, 'STAE'); if (st && st.val.trim()) osat.push(st.val.trim());
+    const ci = lapsi(addr, 'CITY'); if (ci && ci.val.trim()) pitaja = ci.val.trim();
+    const co = lapsi(addr, 'CTRY'); if (co && co.val.trim()) maa = co.val.trim();
+  }
+  return teePaikka(osat, pitaja, maa, lat, lon);
+}
+const MAAT = new Set(['finland', 'suomi', 'finland (suomi)', '(suomi)', 'suomen suuriruhtinaskunta', 'grand duchy of finland', 'finnland', 'finlande', 'fi', 'fin']);
+// Rakentaa paikkaolion. osat = paikkamerkinnän osat tarkimmasta yleisimpään, pitaja = erillinen pitäjäkenttä (esim. GEDCOMin CITY).
+function teePaikka(osat, pitaja, maa, lat, lon) {
+  const seen = new Set(), o = [];
+  let suomi = false;
+  for (const s of osat) {
+    const t = String(s).replace(/\s+/g, ' ').trim().replace(/^[,;.\s]+|[,;\s]+$/g, '');
+    const f = fold(t);
+    if (MAAT.has(f)) { suomi = true; continue; }
+    if (!t || seen.has(f)) continue;
+    seen.add(f); o.push(t);
+  }
+  let p = pitaja ? String(pitaja).replace(/\s+/g, ' ').trim() : null;
+  if (p && MAAT.has(fold(p))) p = null;
+  if (p) { const i = o.findIndex(s => fold(s) === fold(p)); if (i >= 0) o.splice(i, 1); }
+  maa = maa ? String(maa).replace(/\s+/g, ' ').trim() : null;
+  if (maa && MAAT.has(fold(maa))) { maa = null; suomi = true; }
+  if (maa && o.some(s => fold(s) === fold(maa))) maa = null;   // maa on jo merkinnässä
+  // Erillinen maakenttä (GEDCOMin CTRY) kuuluu tekstiin, jos maa ei ole Suomi
+  const teksti = [...o, p, maa].filter(Boolean).join(', ');
+  if (!teksti && lat == null) return null;
+  const r = { osat: o, pitaja: p, maa: maa || null, lat, lon, teksti, avain: fold(teksti) + (lat != null ? ` @${lat},${lon}` : '') };
+  if (suomi) r.suomi = true;
+  return r;
+}
+function jasennaGedcom(teksti, nimi) {
+  const { roots, virheet } = gedPuu(teksti);
+  const head = roots.find(r => r.tag === 'HEAD');
+  let ohjelma = '', versio = '';
+  if (head) {
+    const s = lapsi(head, 'SOUR'); if (s) ohjelma = ((lapsi(s, 'NAME') || {}).val || s.val || '').trim();
+    const g = lapsi(head, 'GEDC'); if (g) versio = ((lapsi(g, 'VERS') || {}).val || '').trim();
+  }
+  const H = new Map(), T = [], varoitukset = [];
+  if (virheet) varoitukset.push(`${virheet} riviä ei voitu tulkita.`);
+  for (const r of roots) {
+    if (r.tag !== 'INDI' || !r.xref) continue;
+    const nm = lapsi(r, 'NAME');
+    let etu = '', suku = '', avio = '';
+    if (nm) {
+      const o = nimiOsiin(nm.val);
+      etu = ((lapsi(nm, 'GIVN') || {}).val || o.etu || '').trim();
+      suku = ((lapsi(nm, 'SURN') || {}).val || o.suku || '').trim();
+      avio = ((lapsi(nm, '_MARNM') || {}).val || '').trim();
+    }
+    const sex = ((lapsi(r, 'SEX') || {}).val || '').trim().toUpperCase();
+    const h = { id: r.xref, etu, suku, avio: avio && avio !== suku ? avio : '', nimi: [etu, suku].filter(Boolean).join(' ') || '(nimetön)', sp: sex === 'M' || sex === 'F' ? sex : '', isa: null, aiti: null, puolisot: new Set(), lapset: new Set(), tap: [] };
+    // muut nimimuodot (Genin näyttönimi, kutsumanimi), joilla sama henkilö esiintyy Genin raporteissa
+    const muut = new Set();
+    for (const n of lapset(r, 'NAME')) { const o = nimiOsiin(n.val); muut.add([o.etu, o.suku].filter(Boolean).join(' ')); const nk = lapsi(n, 'NICK'); if (nk && nk.val.trim()) muut.add(nk.val.trim() + (suku && !nk.val.includes(suku) ? ' ' + suku : '')); }
+    muut.delete(h.nimi); if (muut.size) h.muutNimet = [...muut].filter(Boolean);
+    H.set(r.xref, h);
+    for (const c of r.ch) {
+      const ty = GED_EV[c.tag];
+      if (!ty) continue;
+      const ev = gedTapahtuma(c, ty, [h.id]);
+      if (ev) T.push(ev);
+    }
+  }
+  for (const r of roots) {
+    if (r.tag !== 'FAM' || !r.xref) continue;
+    const husb = (lapsi(r, 'HUSB') || {}).val, wife = (lapsi(r, 'WIFE') || {}).val;
+    const hh = H.get(husb), ww = H.get(wife);
+    if (hh && ww) { hh.puolisot.add(ww.id); ww.puolisot.add(hh.id); }
+    for (const c of lapset(r, 'CHIL')) {
+      const k = H.get(c.val); if (!k) continue;
+      if (hh) { k.isa = hh.id; hh.lapset.add(k.id); }
+      if (ww) { k.aiti = ww.id; ww.lapset.add(k.id); }
+    }
+    const ids = [hh, ww].filter(Boolean).map(x => x.id);
+    if (!ids.length) continue;
+    for (const c of r.ch) {
+      const ty = GED_FAM_EV[c.tag];
+      if (!ty) continue;
+      const ev = gedTapahtuma(c, ty, ids);
+      if (ev) T.push(ev);
+    }
+  }
+  const muoto = `GEDCOM${versio ? ' ' + versio : ''}${ohjelma ? ` (${ohjelma})` : ''}`;
+  return { muoto, henkilot: H, tapahtumat: T, varoitukset };
+}
+function gedTapahtuma(c, ty, henkilot) {
+  const dn = lapsi(c, 'DATE');
+  const d = dn ? lueGedPvm(dn.val) : null;
+  const paikka = gedPaikka(c);
+  let lisa = '';
+  if (ty === 'muu') lisa = ((lapsi(c, 'TYPE') || {}).val || '').trim();
+  if (ty === 'ammatti') { lisa = (c.val || '').trim(); if (!paikka) return null; }
+  const tapahtui = /^Y/i.test(c.val || '');
+  if ((ty === 'muu' || ty === 'asui') && !d && !paikka) return null;
+  return { tyyppi: ty, henkilot, pvm: d, paikka, lisa, tapahtui: tapahtui || !!d || !!paikka };
+}
+
+/* ---------------- Genin raportit: esivanhemmat ja jälkipolvet, teksti ja PDF ----------------
+   Esivanhempiraportti (Ancestors of …): "N. Nimi s. …; k. …", N = sukupolvi. Henkilön jälkeen tulevat
+   hänen vanhempansa sukupolvella N+1 (isä ensin).
+   Jälkipolviraportti (Descendants of … / Henkilön … jälkeläisiä): "N. Nimi b. …; d. …" ja puolisorivit
+   "└ +Puoliso b. …; d. …; m. vihkiminen". Puolisorivin jälkeen tulevat tämän parin lapset (N+1).
+   PDF:ssä rivin sisennys kertoo, kenen puoliso rivillä on. Tekstiversiosta sisennys puuttuu, joka toinen
+   tai myöhempi puoliso voidaan päätellä vain vuosilukujen ja seuraavien rivien perusteella. */
+const KUUT_RE = '(?:tammi|helmi|maalis|huhti|touko|kesä|heinä|elo|syys|loka|marras|joulu)kuu|january|february|march|april|may|june|july|august|september|october|november|december';
+// "5. heinäkuuta 1849" on jatkorivi, mutta "10. August Edvard Malin" on uusi henkilö: kuukauden nimen jälkeen
+// pitää tulla vuosiluku, pilkku, puolipiste tai rivin loppu.
+const JATKO_RE = new RegExp(`^\\s*\\d{1,2}\\.\\s+(${KUUT_RE})[a-zä]*(?:\\s+\\d{3,4}(?!\\d)|\\s*[,;]|\\s*$)`, 'i');
+const ALKU_HENKILO = /^\s*(\d{1,3})\.\s+(\S.*)$/;
+const ALKU_PUOLISO = /^\s*[└├]?\s*\+(-?)\s*(\S.*)$/;
+const OTSIKKO_RE = /^(Ancestors of|Descendants of|Exported from|Henkilön .*(esivanhemp|jälkeläi)|Esivanhemmat|Jälkeläiset|Ascendants|Vorfahren|Nachkommen|Förfäder|Ättlingar)/i;
+const GENI_MERKIT = { s: 'synt', b: 'synt', k: 'kuol', d: 'kuol', h: 'haud', bur: 'haud', haud: 'haud', bapt: 'kaste', kast: 'kaste', m: 'vihk', v: 'vihk' };
+
+function onkoGeniTeksti(t) {
+  const rivit = t.split(/\r\n|\r|\n/).slice(0, 400);
+  let n = 0;
+  for (const r of rivit) if (/^\s*\d{1,2}\.\s+\S.*\s(s|k|b|d)\.\s/.test(r)) n++;
+  return n >= 2;
+}
+// Tekstitiedoston rivit merkinnöiksi (henkilö- ja puolisorivit, katkenneet rivit yhdistetään)
+function geniMerkinnatTekstista(teksti) {
+  const out = [];
+  let otsikko = '';
+  for (const raw of teksti.split(/\r\n|\r|\n/)) {
+    const r = raw.replace(/\s+$/, ''), t = r.trim();
+    if (!t) continue;
+    if (!out.length && OTSIKKO_RE.test(t)) { if (!/^Exported/i.test(t)) otsikko = otsikko ? otsikko + ' ' + t : t; continue; }
+    let m;
+    if ((m = ALKU_HENKILO.exec(r)) && !JATKO_RE.test(r)) out.push({ laji: 'h', sp: +m[1], x: null, teksti: m[2] });
+    else if (/^\s*[└├+]/.test(r) && (m = ALKU_PUOLISO.exec(r))) out.push({ laji: 'p', ex: !!m[1], x: null, teksti: m[2] });
+    else if (out.length) out[out.length - 1].teksti += ' ' + t;
+  }
+  return { merkinnat: out, otsikko, pdf: false };
+}
+/**
+ * PDF:n tekstipalat merkinnöiksi. sivut = [[{ str, x, y, w, h }]] (pdf.js: transform[4], transform[5], width, height).
+ * Genin raporteissa nimi on isommalla kirjasimella kuin tiedot, joten uusi merkintä alkaa rivistä, jonka
+ * ensimmäinen pala on tavallista suurempi. Rivin x-koordinaatti (sisennys) säilytetään.
+ */
+function geniMerkinnatPdf(sivut, metaOtsikko) {
+  const hc = new Map();
+  for (const s of sivut) for (const it of s) if (it.str && it.str.trim()) { const k = Math.round(it.h * 10) / 10; hc.set(k, (hc.get(k) || 0) + it.str.length); }
+  const perusH = ([...hc.entries()].sort((a, b) => b[1] - a[1])[0] || [0])[0];
+  const rivita = (tiukka) => {
+    const out = [];
+    let otsikko = '';
+    sivut.forEach((sivu, si) => {
+      const lines = [];
+      for (const it of sivu) {
+        if (!it.str) continue;
+        let L = null;
+        for (const l of lines) if (Math.abs(l.y - it.y) < 2) { L = l; break; }
+        if (!L) lines.push(L = { y: it.y, its: [] });
+        L.its.push(it);
+      }
+      lines.sort((a, b) => b.y - a.y);
+      for (const L of lines) {
+        L.its.sort((a, b) => a.x - b.x);
+        let t = '', end = null;
+        for (const it of L.its) { if (end != null && it.x - end > 0.8 && !/\s$/.test(t) && !/^\s/.test(it.str)) t += ' '; t += it.str; end = it.x + it.w; }
+        t = t.replace(/\s+/g, ' ').trim();
+        if (!t) continue;
+        const first = L.its.find(i => i.str.trim());
+        if (!out.length) {                                   // otsikko ja "Exported from Geni.com …"
+          if (first.h > perusH + 2) { otsikko = otsikko ? otsikko + ' ' + t : t; continue; }
+          if (/^Exported/i.test(t)) continue;
+        }
+        const alku = !tiukka || first.h > perusH + 0.4;
+        let m;
+        if (alku && (m = ALKU_HENKILO.exec(t)) && !JATKO_RE.test(t)) out.push({ laji: 'h', sp: +m[1], x: first.x, teksti: m[2], sivu: si + 1 });
+        else if (alku && /^[└├+]/.test(t) && (m = ALKU_PUOLISO.exec(t))) out.push({ laji: 'p', ex: !!m[1], x: first.x, teksti: m[2], sivu: si + 1 });
+        else if (out.length) out[out.length - 1].teksti += ' ' + t;
+      }
+    });
+    return { merkinnat: out, otsikko: metaOtsikko || otsikko, pdf: true };
+  };
+  const r = rivita(true);
+  return r.merkinnat.length >= 2 ? r : rivita(false);
+}
+// Merkinnän nimi ja tapahtumat: "Kaisa Isakintytär Kukkola b. 3. huhtikuuta 1813, Inkerilä, …; d. …; m. …"
+function geniHenkilo(teksti) {
+  const body = teksti.replace(/\s+/g, ' ').trim();
+  const mm = /(^|\s)(s|k|b|d|h|m|v|bapt|bur|kast|haud)\.\s/.exec(body);
+  let nimi = (mm ? body.slice(0, mm.index) : body).trim();
+  const tapOsa = mm ? body.slice(mm.index) : '';
+  nimi = nimi.replace(/[,;]?\s*[♀-♟☀-⛿†*]+\s*$/u, '').replace(/[,;]\s*$/, '').trim();
+  const tapahtumat = [];
+  const re = /(?:^|;)\s*(s|k|b|d|h|m|v|bapt|bur|kast|haud)\.\s+([^;]*)/g;
+  let e;
+  while ((e = re.exec(tapOsa))) {
+    const ty = GENI_MERKIT[e[1].toLowerCase()];
+    let loput = e[2].trim(), d = null;
+    const p = lueTekstiPvm(loput);
+    if (p) { d = p[0]; loput = p[1]; }
+    loput = loput.replace(/^[,\s–-]+/, '').trim();
+    const osat = loput ? loput.split(',').map(s => s.trim()).filter(Boolean) : [];
+    tapahtumat.push({ tyyppi: ty, pvm: d, paikka: osat.length ? teePaikka(osat, null, null, null, null) : null });
+  }
+  const v = ty => { const t = tapahtumat.find(x => x.tyyppi === ty); return t && t.pvm ? t.pvm.vuosi : null; };
+  return { nimi, tapahtumat, sy: v('synt') ?? v('kaste'), ky: v('kuol') ?? v('haud'), vy: v('vihk'), sp: sukupuoliNimesta(nimi) };
+}
+// Patronyymin kanta ("Tanelintytär" -> "tan", "Isaacsdr" -> "isa") isän etunimen vertailuun
+function patronyymiKanta(nimi) {
+  for (const w of fold(nimi).split(/[\s,]+/)) {
+    const m = /^(.+?)(npoika|ntytär|poika|tytär|sson|son|sdotter|dotter|sdr|dr)$/.exec(w);
+    if (m && m[1].length >= 3) return fuzzyKey(m[1]).slice(0, 3);
+  }
+  return '';
+}
+const etuKanta = h => fuzzyKey((h.etu || h.nimi || '').split(/\s+/)[0] || '').slice(0, 3);
+
+function jasennaGeniRaportti(lahto) {
+  const { merkinnat, otsikko, pdf } = lahto;
+  const jalk = merkinnat.some(m => m.laji === 'p') || /jälkeläi|descendant|efterkomm|nachkomm/i.test(otsikko || '');
+  const H = new Map(), T = [], varoitukset = [], epavarmat = [];
+  const avaimet = new Map(), vuodet = new Map();
+  let nro = 0, toistot = 0;
+  const luo = (g) => {
+    const nimi = g.nimi;
+    const pv = ty => { const e = g.tapahtumat.find(t => t.tyyppi === ty); return e && e.pvm ? e.pvm.teksti : ''; };
+    const nn = /^(n\.?\s?n\.?|nn|tuntematon|unknown)(\s|$)/i.test(nimi);
+    const avain = nn || (!pv('synt') && !pv('kuol')) ? null : fold(nimi) + '|' + pv('synt') + '|' + pv('kuol');
+    if (avain && avaimet.has(avain)) { toistot++; return H.get(avaimet.get(avain)); }
+    const id = 't' + (++nro);
+    const sanat = nimi.split(',')[0].replace(/\(.*?\)/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const h = { id, etu: sanat.length > 1 ? sanat.slice(0, -1).join(' ') : sanat.join(' '), suku: sanat.length > 1 ? sanat[sanat.length - 1] : '', avio: '', nimi: nimi || '(nimetön)', sp: g.sp, isa: null, aiti: null, puolisot: new Set(), lapset: new Set(), tap: [] };
+    H.set(id, h);
+    if (avain) avaimet.set(avain, id);
+    vuodet.set(id, { s: g.sy, k: g.ky });
+    for (const t of g.tapahtumat) if (t.tyyppi !== 'vihk') T.push({ tyyppi: t.tyyppi, henkilot: [id], pvm: t.pvm, paikka: t.paikka, lisa: '', tapahtui: true });
+    return h;
+  };
+  const liita = (lapsi, vanh, rooli) => {
+    if (!vanh || lapsi === vanh) return;
+    if (!lapsi[rooli]) { lapsi[rooli] = vanh.id; vanh.lapset.add(lapsi.id); }
+  };
+  const parit = (a, b) => { if (a && b && a !== b) { a.puolisot.add(b.id); b.puolisot.add(a.id); } };
+  const vastakkainen = sp => sp === 'M' ? 'F' : sp === 'F' ? 'M' : '';
+
+  if (!jalk) {
+    // --- esivanhempiraportti ---
+    const viimeisin = [];
+    for (const m of merkinnat) {
+      if (m.laji !== 'h') continue;
+      const g = geniHenkilo(m.teksti);
+      const lapsiH = m.sp > 1 ? viimeisin[m.sp - 1] : null;
+      // Sukukadossa sama haara toistuu raportissa. Päiväämätön vanhempi (esim. "Lauri Jauhiainen", "N.N.")
+      // tunnistetaan samaksi, jos lapsella on jo saman niminen vanhempi.
+      let h = null;
+      if (lapsiH) for (const r of ['isa', 'aiti']) { const e = lapsiH[r] && H.get(lapsiH[r]); if (e && fold(e.nimi) === fold(g.nimi)) { h = e; toistot++; } }
+      if (!h) h = luo(g);
+      if (!h.sukupolvi) h.sukupolvi = m.sp;
+      if (lapsiH && lapsiH !== h) {
+        let rooli = h.sp === 'F' ? 'aiti' : h.sp === 'M' ? 'isa' : (lapsiH.isa ? 'aiti' : 'isa');
+        if (lapsiH[rooli] && lapsiH[rooli] !== h.id) rooli = rooli === 'isa' ? 'aiti' : 'isa';
+        if (!lapsiH[rooli]) {
+          liita(lapsiH, h, rooli);
+          if (!h.sp) h.sp = rooli === 'isa' ? 'M' : 'F';
+          const toinen = lapsiH[rooli === 'isa' ? 'aiti' : 'isa'];
+          if (toinen) parit(h, H.get(toinen));
+        }
+      }
+      viimeisin[m.sp] = h; viimeisin.length = m.sp + 1;
+    }
+  } else {
+    // --- jälkipolviraportti ---
+    const gx = new Map();                      // sukupolvi -> sisennys (PDF)
+    for (const m of merkinnat) if (m.laji === 'h' && m.x != null) { if (!gx.has(m.sp)) gx.set(m.sp, []); gx.get(m.sp).push(m.x); }
+    const tasoX = x => { let b = null, bd = Infinity; for (const [g, xs] of gx) { const med = xs.slice().sort((a, c) => a - c)[Math.floor(xs.length / 2)]; if (Math.abs(med - x) < bd) { bd = Math.abs(med - x); b = g; } } return bd < 6 ? b : null; };
+    const vh = [], puol = [], epav = [];
+    let edellinenTaso = null;
+    // Tekstiversio: kenen puoliso? Vaihtoehdot A = edellinen henkilö, B = seuraavien lasten vanhempi.
+    const uskottavuus = (P, S) => {
+      if (!P) return 99;
+      const pv = vuodet.get(P.id) || {}; let s = 0;
+      if (S.vy && pv.s && S.vy < pv.s + 14) s += 20;          // vihitty ennen kuin henkilö oli 14-vuotias
+      if (S.vy && pv.k && S.vy > pv.k + 1) s += 20;           // vihitty henkilön kuoleman jälkeen
+      if (S.sy && pv.s) { const d = Math.abs(S.sy - pv.s); s += d > 45 ? 15 : d > 30 ? 8 : 0; }
+      if (S.sp && P.sp && S.sp === P.sp) s += 6;
+      return s;
+    };
+    for (let i = 0; i < merkinnat.length; i++) {
+      const m = merkinnat[i];
+      if (m.laji === 'h') {
+        const g = m.sp, h = luo(geniHenkilo(m.teksti));
+        if (!h.sukupolvi) h.sukupolvi = g;
+        const P = g > 1 ? vh[g - 1] : null;
+        if (P && P !== h) {
+          const S = puol[g - 1] || null;
+          let pm = P.sp || vastakkainen(S && S.sp);
+          if (!pm && S) { const pk = patronyymiKanta(h.nimi); if (pk && pk === etuKanta(P)) pm = 'M'; else if (pk && pk === etuKanta(S)) pm = 'F'; }
+          if (!P.sp && pm) P.sp = pm;
+          if (S && !S.sp && P.sp) S.sp = vastakkainen(P.sp);
+          const [isa, aiti] = P.sp === 'F' ? [S, P] : [P, S];
+          liita(h, isa, 'isa'); liita(h, aiti, 'aiti');
+          if (epav[g - 1]) epavarmat.push({ laji: 'lapsi', lapsi: h.nimi, vanhemmat: [P.nimi, S ? S.nimi : ''].join(' ja '), syy: epav[g - 1] });
+        }
+        vh[g] = h; vh.length = g + 1; puol.length = g + 1; puol[g] = null; epav.length = g + 1; epav[g] = '';
+        edellinenTaso = g;
+      } else {
+        const gS = geniHenkilo(m.teksti);
+        let L = null, syy = '';
+        if (m.x != null) L = tasoX(m.x);
+        if (L == null) {
+          const A = edellinenTaso;
+          let j = i + 1; while (j < merkinnat.length && merkinnat[j].laji !== 'h') j++;
+          const g2 = j < merkinnat.length ? merkinnat[j].sp : null;
+          const B = g2 != null && A != null && g2 - 1 < A ? g2 - 1 : null;
+          L = A;
+          if (B != null && vh[B]) {
+            const seur = j < merkinnat.length ? geniHenkilo(merkinnat[j].teksti) : null;
+            let pA = uskottavuus(vh[A], gS), pB = uskottavuus(vh[B], gS);
+            // B:n aiempi puoliso kuollut ennen seuraavan lapsen syntymää -> lapset ovat uuden puolison
+            const ed = puol[B], edk = ed ? (vuodet.get(ed.id) || {}).k : null;
+            if (seur && seur.sy && edk && seur.sy > edk + 1) pA += 15;
+            if (seur && seur.sy && gS.sy && seur.sy < gS.sy + 12) pB += 15;     // puoliso liian nuori seuraavan lapsen vanhemmaksi
+            if (pB < pA) L = B;
+            if (Math.abs(pA - pB) < 5) syy = `puolisorivin "${gS.nimi}" omistaja epävarma (${vh[A].nimi} tai ${vh[B].nimi})`;
+            else if (L === B) syy = '';
+            if (L === B) epavarmat.push({ laji: 'puoliso', puoliso: gS.nimi, valittu: vh[B].nimi, vaihtoehto: vh[A].nimi, varma: !syy });
+          }
+        }
+        const P = L != null ? vh[L] : null;
+        const S = luo(gS);
+        if (P && P !== S) {
+          parit(P, S);
+          if (!S.sp && P.sp) S.sp = vastakkainen(P.sp); else if (!P.sp && S.sp) P.sp = vastakkainen(S.sp);
+          const v = gS.tapahtumat.find(t => t.tyyppi === 'vihk');
+          if (v && (v.pvm || v.paikka)) T.push({ tyyppi: 'vihk', henkilot: [P.id, S.id], pvm: v.pvm, paikka: v.paikka, lisa: '', tapahtui: true });
+        }
+        if (L != null) { puol[L] = S; epav[L] = syy; vh.length = L + 1; puol.length = L + 1; epav.length = L + 1; }
+        edellinenTaso = L;
+      }
+    }
+  }
+  if (!H.size) varoitukset.push('Tiedostosta ei löytynyt henkilöitä.');
+  const ep = epavarmat.filter(e => e.laji === 'lapsi').length;
+  if (ep) varoitukset.push(`${ep} lapsen toinen vanhempi on epävarma, koska tekstimuotoisesta jälkipolviraportista ei näe, kenen puoliso rivi on. PDF-versiosta suhteet luetaan sisennyksen avulla varmemmin.`);
+  const laji = jalk ? 'jälkipolviraportti' : 'esivanhempiraportti';
+  return { muoto: `Genin ${laji} (${pdf ? 'PDF' : 'teksti'})`, henkilot: H, tapahtumat: T, varoitukset, epavarmat, jalkipolvet: jalk, otsikko, toistot };
+}
+function jasennaGeniTeksti(teksti) { return jasennaGeniRaportti(geniMerkinnatTekstista(teksti)); }
+function jasennaGeniPdf(sivut, metaOtsikko) {
+  const lahto = geniMerkinnatPdf(sivut, metaOtsikko);
+  if (lahto.merkinnat.filter(m => m.laji === 'h').length < 2) return { virhe: 'PDF-tiedostosta ei löytynyt Genin esivanhempi- tai jälkipolviraportin rivejä (esim. "1. Nimi s. …"). Skannattuja PDF-tiedostoja ei voi lukea.' };
+  return jasennaGeniRaportti(lahto);
+}
+
+/* ---------------- Tiedoston tunnistus ja jäsennys ---------------- */
+function onkoPdf(nimi, b) { return String(nimi || '').toLowerCase().endsWith('.pdf') || (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46); }
+/* ---------------- CSV-tiedostot ----------------
+   Sarakkeet tunnistetaan otsikkorivin nimistä. Kaksi muotoa:
+   1) henkilö riviä kohden: Nimi, Sukupolvi ja tapahtumakohtaiset sarakkeet, esim. YSJ.fi:n Genistä hakema luettelo
+      esipolvien synnyinpaikoista (Synnyinaika, Synnyinpaikka, Synnyinpaikan koordinaatit, Asuin- tai hautapaikka …)
+   2) tapahtuma riviä kohden: Nimi, Tapahtuma, Aika, Paikka (tai Kylä ja Pitäjä) ja koordinaatit, esim. Sukukartan oma CSV-vienti.
+   CSV-tiedostossa ei ole sukulaisuussuhteita. Lähteen koordinaatit ovat varalla: kartalle sijoitetaan kyläaineistosta
+   tunnistettu paikka, ja koordinaatteja käytetään vain, jos paikkaa ei tunnisteta (ks. paikka.koordVara). */
+const GENI_SUOMI = [61.92411, 25.74815];      // Genin (Googlen) oletussijainti paikalle "Finland"
+function lueCsvRivit(teksti) {
+  teksti = teksti.replace(/^﻿/, '');
+  const eka = teksti.split(/\r?\n/, 1)[0] || '';
+  const laske = ch => { let n = 0, q = false; for (const c of eka) { if (c === '"') q = !q; else if (c === ch && !q) n++; } return n; };
+  const erotin = [',', ';', '\t'].map(c => [c, laske(c)]).sort((a, b) => b[1] - a[1])[0][0];
+  const rivit = []; let rivi = [], kentta = '', q = false;
+  for (let i = 0; i < teksti.length; i++) {
+    const c = teksti[i];
+    if (q) { if (c === '"') { if (teksti[i + 1] === '"') { kentta += '"'; i++; } else q = false; } else kentta += c; continue; }
+    if (c === '"' && kentta.trim() === '') { q = true; kentta = ''; continue; }
+    if (c === erotin) { rivi.push(kentta); kentta = ''; continue; }
+    if (c === '\r') continue;
+    if (c === '\n') { rivi.push(kentta); rivit.push(rivi); rivi = []; kentta = ''; continue; }
+    kentta += c;
+  }
+  if (kentta !== '' || rivi.length) { rivi.push(kentta); rivit.push(rivi); }
+  return { rivit: rivit.filter(r => r.some(v => v.trim() !== '')), erotin };
+}
+const CSV_TYYPIT = [
+  ['asha', /asuin-?\s+tai\s+hauta|residence or burial/],
+  ['synt', /synnyin|syntymä|syntynyt|birth|born/],
+  ['kaste', /kaste|kastettu|bapti|christen/],
+  ['vihk', /vihki|vihitty|avioliit|marriage|married/],
+  ['kuol', /kuolin|kuolema|kuollut|death|died/],
+  ['haud', /hautaus|hauta|haudattu|burial|buried/],
+  ['asui', /asuin|asui|residence|resided/]
+];
+function csvSarake(otsikko) {
+  const f = fold(otsikko).replace(/\s+/g, ' ').trim();
+  if (/^(sukupolvi|generation|gen\.?|polvi)$/.test(f)) return { rooli: 'sukupolvi' };
+  if (/^(sukupuoli|sex|gender)$/.test(f)) return { rooli: 'sukupuoli' };
+  if (/^(id|tunniste|tunnus|henkilön tunniste|person id)$/.test(f)) return { rooli: 'id' };
+  if (/^(etunimi|etunimet|first names?|given names?|forenames?)$/.test(f)) return { rooli: 'etunimi' };
+  if (/^(sukunimi|surname|last name|family name)$/.test(f)) return { rooli: 'sukunimi' };
+  if (/^(nimi|name|henkilö|henkilo|koko nimi|full name|person|henkilön nimi)$/.test(f)) return { rooli: 'nimi' };
+  if (/^(tapahtuma|tapahtumatyyppi|tapahtuman tyyppi|event|event type|tyyppi|type)$/.test(f)) return { rooli: 'tyyppi' };
+  const kentta = /koordinaat|coordinat/.test(f) ? 'koord' : /leveys|latitude|^lat\b/.test(f) ? 'lat' : /pituus|longitude|^lon\b|^lng\b/.test(f) ? 'lon'
+    : /^(kylä|village)$/.test(f) ? 'kyla' : /^(pitäjä|seurakunta|parish|kunta|municipality)$/.test(f) ? 'pitaja'
+    : /paikka|place|location/.test(f) ? 'paikka' : /aika|päivä|pvm|date|vuosi|year/.test(f) ? 'pvm' : null;
+  const ty = CSV_TYYPIT.find(([, re]) => re.test(f));
+  if (ty) return { rooli: 'tapahtuma', tyyppi: ty[0], kentta: kentta || 'pvm' };
+  if (kentta) return { rooli: 'yleinen', kentta };
+  return null;
+}
+function csvTyyppi(s) {
+  const lisa = ((/\((.*?)\)/.exec(s) || [])[1] || '').trim();
+  const f = fold(String(s).replace(/\(.*?\)/g, ' ')).replace(/\s+/g, ' ').trim();
+  for (const [k, t] of Object.entries(TYYPIT)) if (fold(t.nimi) === f) return { tyyppi: k, lisa };
+  const g = { birt: 'synt', syntynyt: 'synt', chr: 'kaste', bapm: 'kaste', baptism: 'kaste', christening: 'kaste', kastettu: 'kaste', marr: 'vihk', vihitty: 'vihk',
+    deat: 'kuol', kuollut: 'kuol', buri: 'haud', haudattu: 'haud', resi: 'asui', asui: 'asui', engagement: 'kihl', divorce: 'ero' }[f];
+  if (g) return { tyyppi: g, lisa: '' };
+  const ty = CSV_TYYPIT.find(([, re]) => re.test(f));
+  return ty ? { tyyppi: ty[0], lisa: '' } : { tyyppi: 'muu', lisa: String(s).trim() };
+}
+function lueCsvPvm(s) {
+  const alku = String(s || '').trim();
+  let t = alku;
+  if (!t || /^(lisää|add|-|–|\?+)$/i.test(t)) return null;
+  t = t.replace(/^(ennen|jälkeen|before|after)\s+(noin|n\.|ca\.?|c\.|about|abt\.?)\s+/i, '$1 ');
+  let m = /^(noin|n\.|ca\.?|ennen|jälkeen)?\s*(\d{1,2})\.(\d{3,4})$/i.exec(t);                       // 7.1600 = heinäkuu 1600
+  if (m) return pvm(+m[3], +m[2] >= 1 && +m[2] <= 12 ? +m[2] : null, null, tarkFi(m[1]), alku);
+  m = /^(noin|n\.|ca\.?|ennen|jälkeen)?\s*(\d{1,2}|\?\?)\.(\d{1,2}|\?\?)\.(\d{3,4})$/i.exec(t);      // 19.??.1641
+  if (m) { const kk = /\d/.test(m[3]) ? +m[3] : null; return pvm(+m[4], kk, kk && /\d/.test(m[2]) ? +m[2] : null, tarkFi(m[1]), alku); }
+  m = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/.exec(t);                                                    // ISO 1700-05-03
+  if (m) return pvm(+m[1], +m[2], m[3] ? +m[3] : null, '', alku);
+  if (/^\s*(abt|bef|aft|est|cal|bet|from)\b|^\d{1,2}\s+[a-z]{3}\s+\d{3,4}$/i.test(t)) { const g = lueGedPvm(t); if (g && g.vuosi != null) return g; }
+  const r = lueTekstiPvm(t);
+  if (r) return r[0];
+  m = /\b(\d{4})\b/.exec(t);
+  return pvm(m ? +m[1] : null, null, null, '', alku);
+}
+function lueCsvKoord(s) {
+  const m = /(-?\d{1,3}(?:[.,]\d+)?)\s*[\s;,]\s*(-?\d{1,3}(?:[.,]\d+)?)/.exec(String(s || ''));
+  if (!m) return null;
+  let a = +m[1].replace(',', '.'), b = +m[2].replace(',', '.');
+  if (Math.abs(a) <= 40 && b >= 50 && b <= 75) [a, b] = [b, a];                // pituus ensin
+  if (!isFinite(a) || !isFinite(b) || Math.abs(a) > 90 || Math.abs(b) > 180) return null;
+  return [a, b];
+}
+const lueLuku = s => { const t = String(s || '').trim().replace(',', '.'); return t && isFinite(+t) ? +t : null; };
+// Paikka CSV:n tekstistä. Koordinaatit ovat varalla, joten sama paikannimi on sama paikka koordinaateista riippumatta.
+// Pelkän maan tai maakunnan ("Finland") koordinaatit pidetään erillään, koska niistä voi päätellä vain alueen.
+function csvPaikka(teksti, kyla, pitaja, koord) {
+  teksti = String(teksti || '').trim(); kyla = String(kyla || '').trim(); pitaja = String(pitaja || '').trim();
+  const lat = koord ? koord[0] : null, lon = koord ? koord[1] : null;
+  const osat = teksti ? teksti.split(/\s*,\s*/).filter(Boolean) : kyla ? [kyla] : [];
+  const pit = !teksti && pitaja ? pitaja : null;
+  if (!osat.length && !pit) return lat != null ? teePaikka([], null, null, lat, lon) : null;
+  let p = teePaikka(osat, pit, null, lat, lon);
+  if (!p || !p.teksti) {   // vain maa ("Finland")
+    const t = teksti || kyla;
+    p = { osat: [], pitaja: null, maa: null, lat, lon, teksti: t, avain: fold(t) + (lat != null ? ` @${lat},${lon}` : ''), suomi: true };
+  } else if (lat != null && !(osat.every(onPelkkaAlue) && !pit)) p.avain = fold(p.teksti);
+  if (lat != null) {
+    p.koordVara = true;
+    if (Math.abs(lat - GENI_SUOMI[0]) < 1e-4 && Math.abs(lon - GENI_SUOMI[1]) < 1e-4) p.koordOletus = true;
+  }
+  return p;
+}
+function csvSukupuoli(s, nimi) {
+  const f = fold(s || '');
+  if (/^(m|mies|male|man|poika|isä)$/.test(f)) return 'M';
+  if (/^(f|n|nainen|female|woman|tytär|äiti)$/.test(f)) return 'F';
+  return sukupuoliNimesta(nimi);
+}
+function onkoCsv(teksti) {
+  const eka = teksti.replace(/^﻿/, '').split(/\r?\n/, 1)[0] || '';
+  return /[,;\t]/.test(eka) && /(^|[,;\t"])\s*"?(nimi|name|henkilö|sukupolvi|etunimi|sukunimi)"?\s*([,;\t"]|$)/i.test(eka);
+}
+function jasennaCsv(teksti) {
+  const { rivit, erotin } = lueCsvRivit(teksti);
+  if (rivit.length < 2) return { virhe: 'CSV-tiedostossa ei ole otsikkorivin lisäksi yhtään riviä.' };
+  const ots = rivit[0].map(x => x.trim());
+  const SA = ots.map(csvSarake);
+  const idx = r => SA.findIndex(x => x && x.rooli === r);
+  const iNimi = idx('nimi'), iEtu = idx('etunimi'), iSuku = idx('sukunimi'), iPolvi = idx('sukupolvi'), iSx = idx('sukupuoli'), iId = idx('id'), iTy = idx('tyyppi');
+  if (iNimi < 0 && iEtu < 0 && iSuku < 0) return { virhe: `CSV-tiedostosta ei löytynyt nimisaraketta (esim. "Nimi"). Sarakkeet: ${ots.join(', ')}.` };
+  const ryhmat = new Map(), yl = {};
+  SA.forEach((x, i) => {
+    if (!x) return;
+    if (x.rooli === 'tapahtuma') { const g = ryhmat.get(x.tyyppi) || {}; if (g[x.kentta] == null) g[x.kentta] = i; ryhmat.set(x.tyyppi, g); }
+    else if (x.rooli === 'yleinen' && yl[x.kentta] == null) yl[x.kentta] = i;
+  });
+  const pitka = iTy >= 0;
+  if (!pitka && !ryhmat.size) return { virhe: `CSV-tiedostosta ei löytynyt tapahtumasarakkeita (esim. "Synnyinaika" ja "Synnyinpaikka" tai "Tapahtuma", "Aika" ja "Paikka"). Sarakkeet: ${ots.join(', ')}.` };
+  const kaytetty = new Set(SA.map((x, i) => x && (x.rooli !== 'yleinen' || pitka) ? i : -1).filter(i => i >= 0));
+  const H = new Map(), T = [], avaimet = new Map(), varoitukset = [];
+  let toistot = 0, nro = 0, yksityisia = 0, vainAlue = 0;
+  const arvo = (r, i) => i != null && i >= 0 && i < r.length ? r[i].trim() : '';
+  const nimiRivilta = r => arvo(r, iNimi) || [arvo(r, iEtu), arvo(r, iSuku)].filter(Boolean).join(' ');
+  const uusiHenkilo = (nimi, r) => {
+    const sanat = nimi.replace(/\(.*?\)/g, ' ').trim().split(/\s+/).filter(Boolean);
+    const polvi = iPolvi >= 0 ? parseInt(arvo(r, iPolvi), 10) : NaN;
+    const h = { id: 'c' + (++nro), etu: arvo(r, iEtu) || (sanat.length > 1 ? sanat.slice(0, -1).join(' ') : sanat.join(' ')), suku: arvo(r, iSuku) || (sanat.length > 1 ? sanat[sanat.length - 1] : ''),
+      avio: '', nimi: nimi || '(nimetön)', sp: csvSukupuoli(arvo(r, iSx), nimi), isa: null, aiti: null, puolisot: new Set(), lapset: new Set(), tap: [] };
+    if (isFinite(polvi)) h.sukupolvi = polvi;
+    H.set(h.id, h);
+    return h;
+  };
+  const yksityinen = nimi => /^(yksityinen|private|privat)(\s|$)/i.test(nimi);
+  const nn = nimi => /^(n\.?\s?n\.?|nn|tuntematon|unknown|\(no name\))(\s|$)/i.test(nimi);
+  const tapahtuma = (tyyppi, ids, pvmT, paikkaT, kyla, pitaja, koord, lisa) => {
+    const d = lueCsvPvm(pvmT), p = csvPaikka(paikkaT, kyla, pitaja, koord);
+    if (!d && !p) return;
+    if (p && p.teksti && !p.pitaja && p.osat.every(onPelkkaAlue)) vainAlue++;
+    T.push({ tyyppi, henkilot: ids, pvm: d, paikka: p, lisa: lisa || '', tapahtui: true });
+  };
+  const koordRyhmasta = (r, g) => g.koord != null ? lueCsvKoord(arvo(r, g.koord)) : (g.lat != null && g.lon != null && lueLuku(arvo(r, g.lat)) != null && lueLuku(arvo(r, g.lon)) != null ? [lueLuku(arvo(r, g.lat)), lueLuku(arvo(r, g.lon))] : null);
+  if (!pitka) {
+    // henkilö riviä kohden
+    for (const r of rivit.slice(1)) {
+      const nimi = nimiRivilta(r);
+      if (!nimi && [...ryhmat.values()].every(g => !arvo(r, g.pvm) && !arvo(r, g.paikka))) continue;
+      if (yksityinen(nimi)) { yksityisia++; continue; }
+      const data = [...ryhmat.values()].map(g => [arvo(r, g.pvm), arvo(r, g.paikka), arvo(r, g.kyla), arvo(r, g.pitaja)].join('|')).join('#');
+      const avain = !nn(nimi) && /[^|#]/.test(data) ? fold(nimi) + '#' + data : null;   // sukukadossa sama esivanhempi voi toistua
+      if (avain && avaimet.has(avain)) { toistot++; continue; }
+      const h = uusiHenkilo(nimi, r);
+      if (avain) avaimet.set(avain, h.id);
+      for (const [tyyppi, g] of ryhmat) tapahtuma(tyyppi, [h.id], arvo(r, g.pvm), arvo(r, g.paikka), arvo(r, g.kyla), arvo(r, g.pitaja), koordRyhmasta(r, g));
+    }
+  } else {
+    // tapahtuma riviä kohden: henkilöt tunnistetaan tunnisteesta tai nimestä (ja sukupolvesta). Ilman tunnistetta
+    // saman niminen henkilö, jolle tulee toinen syntymä tai kaste, on eri henkilö.
+    const kenet = new Map(), syntynyt = new Set();
+    for (const r of rivit.slice(1)) {
+      const nimi = nimiRivilta(r), ty = csvTyyppi(arvo(r, iTy));
+      if (!nimi) continue;
+      const nimet = ['vihk', 'kuul', 'kihl', 'ero'].includes(ty.tyyppi) && / ja | and | & /.test(nimi) ? nimi.split(/ ja | and | & /).map(x => x.trim()).filter(Boolean) : [nimi];
+      if (nimet.some(yksityinen)) { yksityisia++; continue; }
+      const synt = ty.tyyppi === 'synt' || ty.tyyppi === 'kaste';
+      // Usean henkilön rivillä ("A ja B") tunnisteetkin ovat muodossa "x ja y" (Sukukartan oma CSV)
+      const tunn = iId >= 0 ? String(arvo(r, iId) || '').split(/ ja | and | & /).map(x => x.trim()) : [];
+      const ids = nimet.map((n, ni) => {
+        const tunniste = iId >= 0 && (nimet.length === 1 ? arvo(r, iId) : tunn.length === nimet.length ? tunn[ni] : '');
+        const k = tunniste ? 'id:' + tunniste : 'n:' + fold(n) + '|' + arvo(r, iPolvi);
+        if (!kenet.has(k) || (!tunniste && synt && syntynyt.has(kenet.get(k)))) kenet.set(k, uusiHenkilo(n, r).id);
+        const id = kenet.get(k);
+        if (synt) syntynyt.add(id);
+        return id;
+      });
+      tapahtuma(ty.tyyppi, ids, arvo(r, yl.pvm), arvo(r, yl.paikka), arvo(r, yl.kyla), arvo(r, yl.pitaja), koordRyhmasta(r, yl), ty.lisa);
+    }
+  }
+  // Esipolviluettelossa sukupolvi kertoo, kuinka monta sukupolvea vanhempi henkilö on kuin luettelon juuri (sukupolvi 1).
+  // Syntymävuoden yläraja henkilöille, joilla ei ole vuotta: juuri on syntynyt viimeistään 70 vuotta per sukupolvi
+  // tunnetun esivanhemman jälkeen, ja sukupolvi g on syntynyt vähintään 12 vuotta per sukupolvi ennen juurta.
+  const sy = new Map();
+  for (const t of T) if ((t.tyyppi === 'synt' || t.tyyppi === 'kaste') && t.pvm && t.pvm.vuosi != null && t.pvm.tarkkuus !== 'jälkeen') { const id = t.henkilot[0]; sy.set(id, Math.min(sy.get(id) ?? Infinity, t.pvm.vuosi)); }
+  const pol = [...H.values()].filter(h => h.sukupolvi != null && sy.has(h.id));
+  const ka = g => { const v = pol.filter(h => h.sukupolvi === g).map(h => sy.get(h.id)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const gs = [...new Set(pol.map(h => h.sukupolvi))].sort((a, b) => a - b);
+  const esipolvet = gs.length >= 2 && ka(gs[gs.length - 1]) < ka(gs[0]) - 20;
+  if (esipolvet) {
+    let R = Infinity;
+    for (const h of pol) R = Math.min(R, sy.get(h.id) + 70 * (h.sukupolvi - 1));
+    for (const h of H.values()) if (h.sukupolvi != null && !sy.has(h.id)) h.syntYlaraja = R - 12 * (h.sukupolvi - 1);
+  }
+  varoitukset.push('CSV-tiedostossa ei ole sukulaisuussuhteita, joten sukuhaarat eivät ole käytettävissä.');
+  if (T.some(t => t.paikka && t.paikka.koordVara)) varoitukset.push('Lähteen koordinaatit ovat varalla: kartalle sijoitetaan kyläaineistosta tunnistettu paikka, ja koordinaatteja käytetään vain, jos paikkaa ei tunnisteta. Paikan tiedoista voi valita Käytä lähteen koordinaatteja.');
+  if (vainAlue) varoitukset.push(`${vainAlue} tapahtuman paikkana on vain maa tai maakunta (esim. "Finland"). Niitä ei sijoiteta kartalle, koska lähteen koordinaatit osoittavat silloin vain alueen keskipisteeseen.`);
+  if (T.some(t => t.tyyppi === 'asha')) varoitukset.push('Sarakkeen "Asuin- tai hautapaikka" paikat ovat omana tapahtumanaan, koska lähteestä ei näe, onko kyse asuin- vai hautapaikasta.');
+  if (yksityisia) varoitukset.push(`${yksityisia} yksityiseksi merkittyä henkilöä jätettiin pois.`);
+  const kayttamatta = ots.filter((o, i) => o && !kaytetty.has(i));
+  if (kayttamatta.length) varoitukset.push(`Sarakkeita ei käytetty: ${kayttamatta.join(', ')}.`);
+  const ysj = iPolvi >= 0 && ryhmat.has('synt') && ryhmat.get('synt').koord != null;
+  return { muoto: ysj ? 'YSJ.fi: esipolvien synnyinpaikat (CSV)' : `CSV-taulukko (${pitka ? 'tapahtuma' : 'henkilö'} riviä kohden)`, henkilot: H, tapahtumat: T, varoitukset, toistot, erotin };
+}
+
+function jasennaTiedosto(nimi, bytes) {
+  const n = String(nimi || '').toLowerCase();
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (onkoPdf(nimi, b)) return { pdf: true };          // PDF luetaan pdf.js:llä (asynkroninen), ks. jasennaGeniPdf
+  const { teksti, merkisto } = dekoodaa(b);
+  let res;
+  if (/^\s*0\s+HEAD\b/.test(teksti.replace(/^﻿/, '').slice(0, 200)) || n.endsWith('.ged') || n.endsWith('.gedcom')) res = jasennaGedcom(teksti, nimi);
+  else if (onkoGeniTeksti(teksti)) res = jasennaGeniTeksti(teksti);
+  else if (n.endsWith('.csv') || n.endsWith('.tsv') || onkoCsv(teksti)) { res = jasennaCsv(teksti); if (res.virhe) return res; }
+  else return { virhe: 'Tiedostomuotoa ei tunnistettu. Tuetut muodot: GEDCOM (.ged), Genin esivanhempi- ja jälkipolviraportit (PDF tai teksti) ja CSV-taulukot.' };
+  res.merkisto = merkisto;
+  return res;
+}
+
+/* ---------------- Elävät henkilöt ---------------- */
+// Henkilö katsotaan eläväksi, jos hänellä ei ole kuolin- tai hautaustietoa ja hän on syntynyt alle 100 vuotta sitten
+// tai syntymävuotta ei voi päätellä edes sukulaisista. Elävät ja heitä koskevat tapahtumat jätetään kokonaan pois.
+function poistaElavat(L, nyt) {
+  nyt = nyt || new Date().getFullYear();
+  const H = L.henkilot, raja = nyt - 100;
+  const kuollut = new Set(), B = new Map();
+  for (const t of L.tapahtumat) {
+    for (const id of t.henkilot) {
+      if ((t.tyyppi === 'kuol' || t.tyyppi === 'haud') && t.tapahtui) kuollut.add(id);
+      const y = t.pvm && t.pvm.vuosi;
+      if (y == null) continue;
+      if (t.tyyppi === 'synt' || t.tyyppi === 'kaste') { if (!B.has(id) || B.get(id).taso > 0 || y < B.get(id).y) B.set(id, { y, taso: 0 }); }
+      else if (t.tyyppi === 'vihk' || t.tyyppi === 'kuul' || t.tyyppi === 'kihl') { if (!B.has(id) || (B.get(id).taso > 1 || (B.get(id).taso === 1 && y - 25 < B.get(id).y))) B.set(id, { y: y - 25, taso: 1 }); }
+      else if (t.tyyppi === 'kuol' || t.tyyppi === 'haud') { if (!B.has(id)) B.set(id, { y: y - 60, taso: 2 }); }
+      else if (!B.has(id) || B.get(id).taso > 2) B.set(id, { y: y - 30, taso: 3 });
+    }
+  }
+  for (let k = 0; k < 6; k++) {
+    let muutos = false;
+    for (const h of H.values()) {
+      if (B.has(h.id)) continue;
+      const ehd = [];
+      for (const p of [h.isa, h.aiti]) if (p && B.has(p)) ehd.push(B.get(p).y + 25);
+      for (const c of h.lapset) if (B.has(c)) ehd.push(B.get(c).y - 25);
+      for (const s of h.puolisot) if (B.has(s)) ehd.push(B.get(s).y);
+      if (ehd.length) { B.set(h.id, { y: Math.max(...ehd), taso: 4 }); muutos = true; }
+    }
+    if (!muutos) break;
+  }
+  // Esipolviluettelon (CSV) sukupolvesta laskettu syntymävuoden yläraja henkilöille, joilla ei ole vuosilukua
+  for (const h of H.values()) if (!B.has(h.id) && h.syntYlaraja != null) B.set(h.id, { y: h.syntYlaraja, taso: 5 });
+  const elavat = new Set();
+  for (const h of H.values()) {
+    if (kuollut.has(h.id)) continue;
+    const b = B.get(h.id);
+    if (!b || b.y > raja) elavat.add(h.id);
+  }
+  for (const id of elavat) H.delete(id);
+  for (const h of H.values()) {
+    if (elavat.has(h.isa)) h.isa = null;
+    if (elavat.has(h.aiti)) h.aiti = null;
+    for (const s of [...h.puolisot]) if (elavat.has(s)) h.puolisot.delete(s);
+    for (const s of [...h.lapset]) if (elavat.has(s)) h.lapset.delete(s);
+    const b = B.get(h.id); h.arvioSynt = b ? b.y : null;
+  }
+  const ennen = L.tapahtumat.length;
+  L.tapahtumat = L.tapahtumat.filter(t => !t.henkilot.some(id => elavat.has(id)));
+  return { henkiloita: elavat.size, tapahtumia: ennen - L.tapahtumat.length };
+}
+
+/* ---------------- Sukuhaarat ---------------- */
+// Haarat nimetään juuren (tai juuripariskunnan lapsen) näkökulmasta. Isän puoli siniset, äidin puoli punaiset sävyt.
+const HAARAT = {
+  J: { nimi: 'Juuri', vari: '#111827' },
+  I: { nimi: 'Isän puoli', vari: '#1d4ed8' },
+  A: { nimi: 'Äidin puoli', vari: '#dc2626' },
+  II: { nimi: 'Isän isän haara', vari: '#1d4ed8' },
+  IA: { nimi: 'Isän äidin haara', vari: '#06b6d4' },
+  AI: { nimi: 'Äidin isän haara', vari: '#dc2626' },
+  AA: { nimi: 'Äidin äidin haara', vari: '#f59e0b' },
+  M: { nimi: 'Muut henkilöt', vari: '#9ca3af' }
+};
+const HAARAKOODIT = { 1: ['J', 'I', 'A', 'M'], 2: ['J', 'II', 'IA', 'AI', 'AA', 'M'] };
+const SOSA_HAARA = { 2: 'I', 3: 'A', 4: 'II', 5: 'IA', 6: 'AI', 7: 'AA' };
+const idt = x => x ? (x instanceof Set || Array.isArray(x) ? [...x] : []) : [];
+// Esivanhempien määrän arvio järjestämistä varten (sukukadossa sama esivanhempi lasketaan useaan kertaan)
+function esivanhempiaArvio(H) {
+  const memo = new Map();
+  const n = id => {
+    if (!id || !H.has(id)) return 0;
+    if (memo.has(id)) return memo.get(id);
+    memo.set(id, 1);                     // kehän esto
+    const h = H.get(id), v = Math.min(1e9, 1 + n(h.isa) + n(h.aiti));
+    memo.set(id, v);
+    return v;
+  };
+  for (const id of H.keys()) n(id);
+  return memo;
+}
+/**
+ * Juuriehdotukset: henkilöt ja pariskunnat, joilla ei ole lapsia aineistossa (elävät lapset on jätetty pois),
+ * järjestettynä esivanhempien määrän mukaan. Pariskunta = heidän lapsensa näkökulma (esim. kun juurihenkilö elää).
+ * Palauttaa [{ a, b, n }], b = puoliso tai null.
+ */
+function juuriEhdokkaat(H, max, lahde) {
+  const n = esivanhempiaArvio(H), out = [];
+  const lehti = h => !idt(h.lapset).some(id => H.has(id));
+  for (const h of H.values()) {
+    if (lahde && h.lahde !== lahde) continue;
+    if (!lehti(h)) continue;
+    for (const p of idt(h.puolisot)) { const q = H.get(p); if (q && lehti(q) && h.id < p) out.push({ a: h.id, b: p, n: (n.get(h.id) || 0) + (n.get(p) || 0) }); }
+    out.push({ a: h.id, b: null, n: (n.get(h.id) || 1) - 1 });
+  }
+  out.sort((x, y) => y.n - x.n);
+  return out.slice(0, max || 20);
+}
+/**
+ * Sukuhaarat ja Sosa-numerot. juuri = { a, b } (b = puoliso, jolloin isä on Sosa 2 ja äiti 3), jako 1 = vanhempien,
+ * 2 = isovanhempien mukaan. Palauttaa Map(henkilö -> { koodit: Set, sosa }).
+ */
+function sukuhaarat(H, juuri, jako) {
+  const out = new Map();
+  if (!juuri || !jako || !H.has(juuri.a)) return out;
+  const q = [];
+  const A = H.get(juuri.a), B = juuri.b && H.has(juuri.b) ? H.get(juuri.b) : null;
+  if (B) { let [m, f] = [A, B]; if (A.sp === 'F' || B.sp === 'M') [m, f] = [B, A]; q.push([m.id, 2], [f.id, 3]); }
+  else q.push([A.id, 1]);
+  const koodi = n => {
+    const g = Math.floor(Math.log2(n));
+    if (g < jako) return 'J';
+    return SOSA_HAARA[Math.floor(n / 2 ** (g - jako))];
+  };
+  for (let i = 0; i < q.length; i++) {
+    const [id, n] = q[i];
+    const h = H.get(id); if (!h) continue;
+    const k = koodi(n);
+    let e = out.get(id);
+    if (!e) out.set(id, e = { koodit: new Set(), sosa: n });
+    if (n < e.sosa) e.sosa = n;
+    if (e.koodit.has(k)) continue;     // sukukato: sama esivanhempi jo käsitelty tässä haarassa
+    e.koodit.add(k);
+    if (n > 2 ** 50) continue;
+    if (h.isa) q.push([h.isa, 2 * n]);
+    if (h.aiti) q.push([h.aiti, 2 * n + 1]);
+  }
+  return out;
+}
+
+/* ======================================================================
+   Kyläaineisto ja paikantunnistus
+   ====================================================================== */
+const MAAKUNNAT = new Set(['uusimaa', 'varsinais-suomi', 'satakunta', 'häme', 'kanta-häme', 'päijät-häme', 'pirkanmaa', 'kymenlaakso', 'etelä-karjala', 'etelä-savo', 'pohjois-savo', 'pohjois-karjala', 'keski-suomi', 'etelä-pohjanmaa', 'pohjanmaa', 'keski-pohjanmaa', 'pohjois-pohjanmaa', 'kainuu', 'lappi', 'ahvenanmaa', 'åland', 'karjala', 'savo', 'österbotten', 'nyland', 'egentliga finland', 'tavastland', 'satakunda', 'karelen', 'savolax', 'western finland', 'southern finland', 'eastern finland', 'northern finland', 'länsi-suomi', 'etelä-suomi', 'itä-suomi', 'pohjois-suomi', 'oulu province', 'lapland', 'vaasa province', 'turku and pori', 'häme province', 'uusimaa province', 'kymi province', 'mikkeli province', 'kuopio province', 'viipuri province', 'vyborg', 'ostrobothnia', 'tavastia', 'karelia', 'finland proper', 'savonia', 'southern ostrobothnia', 'south ostrobothnia', 'central ostrobothnia', 'northern ostrobothnia', 'north ostrobothnia', 'south karelia', 'north karelia', 'southern savonia', 'south savo', 'northern savonia', 'north savo', 'central finland', 'tavastia proper', 'päijänne tavastia', 'kanta-häme', 'kainuu region', 'satakunta region', 'uusimaa region', 'kymenlaakso region', 'pirkanmaa region', 'sweden', 'sverige', 'ruotsi', 'russia', 'venäjä', 'ryssland', 'russian empire', 'usa', 'united states', 'amerikka', 'norway', 'norja', 'norge', 'estonia', 'viro', 'eesti']);
+// Läänien nimet: tulkitaan alueeksi, jos niiden vasemmalla puolella on toinen pitäjä ("Kurikka, Vaasa, Suomi")
+const LAANIT = new Set(['vaasa', 'turku', 'turku ja pori', 'oulu', 'mikkeli', 'kuopio', 'hämeenlinna', 'viipuri', 'kymi', 'lappi', 'uusimaa', 'häme', 'ahvenanmaa', 'nyland', 'åbo', 'vasa', 'uleåborg', 's:t michel', 'tavastehus', 'viborg', 'kymmene']);
+const ON_MAAKUNTA = f => MAAKUNNAT.has(f) || LAANIT.has(f) || /(\slääni|\slän|\sprovince|\scounty|maakunta|\sregion)$/.test(f);
+
+/* --- Suomen ulkopuoliset paikat ---
+   Suomen kylät -aineisto kattaa Suomen alueen ennen vuotta 1944, myös luovutetut alueet. Paikka katsotaan Suomen
+   ulkopuoliseksi, jos merkinnässä on vieraan maan tai selvästi Suomen ulkopuolisen alueen nimi (Inkeri, Ruotsin
+   läänit ja maakunnat, Yhdysvaltain osavaltiot …) tai jos pitäjän paikalla on Inkerin pitäjä tai ulkomainen kaupunki.
+   Venäjä on sekatapaus: luovutettu Karjala on nykyään Venäjää, joten Venäjä-merkintäinen paikka hyväksytään Suomen
+   paikaksi, kun pitäjä tunnistetaan tarkasti. Ruotsi-merkintäinen paikka hyväksytään, jos merkinnässä on lisäksi Suomen
+   lääni tai maakunta (Ruotsin vallan aika, esim. "Pedersöre, Vasa län, Sverige"). */
+const ULKOMAAT = new Map();
+const ULKOALUEET = new Map();
+const ULKOPAIKAT = new Map();
+(() => {
+  const maa = (laji, nimi, ...ss) => ss.forEach(x => ULKOMAAT.set(fold(x), { laji, nimi }));
+  maa('venaja', 'Venäjä', 'venäjä', 'russia', 'ryssland', 'russland', 'russie', 'rossija', 'россия', 'russian federation', 'venäjän federaatio', 'neuvostoliitto', 'soviet union', 'ussr', 'sovjetunionen', 'neuvosto-venäjä', 'sowjetunion');
+  maa('venaja', 'Venäjän keisarikunta', 'venäjän keisarikunta', 'russian empire', 'kejsardömet ryssland', 'ryska riket', 'ryska kejsardömet', 'russisches kaiserreich', 'empire of russia');
+  maa('ruotsi', 'Ruotsi', 'ruotsi', 'sverige', 'sweden', 'schweden', 'suède', 'ruotsin valtakunta', 'swedish empire', 'kingdom of sweden', 'konungariket sverige', 'svea rike', 'sverige rike');
+  const muut = [['Norja', 'norja', 'norge', 'norway', 'noreg', 'norwegen'], ['Tanska', 'tanska', 'danmark', 'denmark', 'dänemark'],
+    ['Viro', 'viro', 'eesti', 'estonia', 'estland', 'eestimaa', 'virolainen'], ['Latvia', 'latvia', 'latvija', 'lettland', 'liivinmaa', 'livland', 'livonia'],
+    ['Liettua', 'liettua', 'lietuva', 'lithuania', 'litauen'], ['Puola', 'puola', 'polska', 'poland', 'polen'], ['Saksa', 'saksa', 'deutschland', 'germany', 'tyskland', 'preussen', 'prussia', 'preussi'],
+    ['Yhdysvallat', 'yhdysvallat', 'usa', 'u.s.a.', 'u.s.a', 'us', 'united states', 'united states of america', 'amerikan yhdysvallat', 'förenta staterna', 'amerikka', 'america', 'pohjois-amerikka', 'north america', 'nordamerika'],
+    ['Kanada', 'kanada', 'canada'], ['Australia', 'australia', 'australien'], ['Uusi-Seelanti', 'uusi-seelanti', 'new zealand', 'nya zeeland'],
+    ['Iso-Britannia', 'iso-britannia', 'englanti', 'england', 'great britain', 'united kingdom', 'uk', 'storbritannien', 'skotlanti', 'scotland', 'skottland', 'wales'], ['Irlanti', 'irlanti', 'ireland', 'irland'],
+    ['Ranska', 'ranska', 'france', 'frankrike'], ['Alankomaat', 'alankomaat', 'hollanti', 'netherlands', 'nederland', 'holland', 'nederländerna'], ['Belgia', 'belgia', 'belgium', 'belgien'],
+    ['Sveitsi', 'sveitsi', 'switzerland', 'schweiz'], ['Itävalta', 'itävalta', 'austria', 'österreich', 'österrike'], ['Italia', 'italia', 'italy', 'italien'], ['Espanja', 'espanja', 'spain', 'españa', 'spanien'],
+    ['Portugali', 'portugali', 'portugal'], ['Kreikka', 'kreikka', 'greece', 'grekland'], ['Unkari', 'unkari', 'hungary', 'ungern'], ['Tšekki', 'tšekki', 'czech republic', 'czechia', 'tjeckien', 'tšekkoslovakia', 'czechoslovakia'],
+    ['Ukraina', 'ukraina', 'ukraine'], ['Valko-Venäjä', 'valko-venäjä', 'belarus', 'vitryssland'], ['Islanti', 'islanti', 'iceland', 'island'], ['Argentiina', 'argentiina', 'argentina'],
+    ['Brasilia', 'brasilia', 'brazil', 'brasil', 'brasilien'], ['Etelä-Afrikka', 'etelä-afrikka', 'south africa', 'sydafrika'], ['Meksiko', 'meksiko', 'mexico'], ['Chile', 'chile'],
+    ['Kiina', 'kiina', 'china', 'kina'], ['Japani', 'japani', 'japan'], ['Intia', 'intia', 'india', 'indien'], ['Israel', 'israel'], ['Turkki', 'turkki', 'turkey', 'turkiet'], ['Egypti', 'egypti', 'egypt', 'egypten']];
+  for (const [nimi, ...ss] of muut) maa('muu', nimi, ...ss);
+  const alue = (laji, nimi, maaNimi, ...ss) => ss.forEach(x => ULKOALUEET.set(fold(x), { laji, nimi, maa: maaNimi }));
+  alue('ulko', 'Inkeri', 'Venäjä', 'inkeri', 'inkerinmaa', 'inkerin maa', 'ingria', 'ingermanland', 'ingermanlandia', 'ingrien', 'ingermanlandija', 'pietarin kuvernementti', 'pietarin lääni', 'st. petersburg governorate', 'saint petersburg governorate', 'sankt petersburg governorate', 'petersburg governorate', 's:t petersburgs guvernement', 'ingermanlands län');
+  alue('ulko', 'Itä-Karjala', 'Venäjä', 'itä-karjala', 'east karelia', 'eastern karelia', 'vienan karjala', 'aunuksen karjala', 'aunus', 'olonets', 'olonetsin kuvernementti', 'aunuksen kuvernementti', 'olonets governorate', 'arkangelin kuvernementti', 'arkhangelsk governorate', 'tverin karjala', 'tver karelia', 'siperia', 'siberia', 'sibirien');
+  alue('seka', 'Leningradin alue', 'Venäjä', 'leningradin alue', 'leningradin oblast', 'leningrad oblast', 'leningrad region', 'leningradskaja oblast', 'leningradskaya oblast', 'leningrad province');
+  alue('seka', 'Karjalan tasavalta', 'Venäjä', 'karjalan tasavalta', 'republic of karelia', 'karelia republic', 'karelian republic', 'karjalan autonominen tasavalta', 'karjalais-suomalainen neuvostotasavalta', 'karelo-finnish ssr', 'murmanskin alue', 'murmansk oblast', 'murmansk region');
+  alue('ulko', 'Ruotsi', 'Ruotsi', 'västergötland', 'östergötland', 'småland', 'skåne', 'halland', 'blekinge', 'bohuslän', 'dalsland', 'värmland', 'närke', 'västmanland', 'södermanland', 'uppland', 'gotland', 'öland', 'dalarna', 'dalarne', 'gästrikland', 'hälsingland', 'härjedalen', 'jämtland', 'medelpad', 'ångermanland', 'västerbotten', 'norrbotten', 'svealand', 'götaland', 'norrland', 'västra götaland');
+  alue('ulko', 'Norja', 'Norja', 'finnmark', 'finnmarken', 'ruija', 'troms', 'nordland', 'trøndelag', 'akershus', 'østfold', 'hedmark', 'oppland');
+  alue('ulko', 'Viro', 'Viro', 'harjumaa', 'virumaa', 'ida-virumaa', 'lääne-virumaa', 'läänemaa', 'saaremaa', 'hiiumaa', 'tartumaa', 'pärnumaa', 'viljandimaa', 'võrumaa', 'raplamaa', 'järvamaa', 'jõgevamaa', 'põlvamaa', 'valgamaa', 'inkerinmaa ja viro');
+  alue('ulko', 'Yhdysvallat', 'Yhdysvallat', 'michigan', 'minnesota', 'wisconsin', 'new york', 'massachusetts', 'ohio', 'oregon', 'washington', 'california', 'montana', 'pennsylvania', 'illinois', 'north dakota', 'south dakota', 'wyoming', 'idaho', 'colorado', 'florida', 'texas', 'alaska', 'utah', 'iowa', 'new jersey', 'connecticut', 'maine', 'new hampshire', 'vermont', 'maryland', 'virginia', 'west virginia', 'north carolina', 'south carolina', 'georgia', 'alabama', 'mississippi', 'louisiana', 'arkansas', 'missouri', 'kansas', 'nebraska', 'oklahoma', 'nevada', 'arizona', 'new mexico', 'kentucky', 'tennessee', 'indiana', 'hawaii', 'rhode island', 'delaware');
+  alue('ulko', 'Kanada', 'Kanada', 'ontario', 'british columbia', 'quebec', 'québec', 'manitoba', 'saskatchewan', 'alberta', 'nova scotia', 'new brunswick', 'newfoundland');
+  // Ruotsin ja Viron läänit myös muodoissa "Skaraborgs län", "Västra Götaland County", "Harju County"
+  for (const b of ['stockholm', 'uppsala', 'södermanland', 'östergötland', 'jönköping', 'kronoberg', 'kalmar', 'gotland', 'blekinge', 'skåne', 'halland', 'västra götaland', 'värmland', 'örebro', 'västmanland', 'dalarna', 'kopparberg', 'gävleborg', 'västernorrland', 'jämtland', 'västerbotten', 'norrbotten', 'skaraborg', 'älvsborg', 'göteborg och bohus', 'göteborgs och bohus', 'malmöhus', 'kristianstad', 'nyköping', 'linköping', 'västerås', 'härnösand', 'umeå', 'luleå', 'falun', 'karlstad', 'gävle', 'jönköpings', 'kalmars'])
+    for (const suf of [' län', 's län', ' county', ' province', ' lääni']) ULKOALUEET.set(fold(b + suf), { laji: 'ulko', nimi: 'Ruotsi', maa: 'Ruotsi' });
+  for (const b of ['harju', 'ida-viru', 'lääne-viru', 'lääne', 'saare', 'hiiu', 'tartu', 'pärnu', 'viljandi', 'võru', 'rapla', 'järva', 'jõgeva', 'põlva', 'valga'])
+    ULKOALUEET.set(fold(b + ' county'), { laji: 'ulko', nimi: 'Viro', maa: 'Viro' });
+  const paikka = (nimi, alueNimi, ...ss) => ss.forEach(x => ULKOPAIKAT.set(fold(x), { nimi, alue: alueNimi }));
+  // Inkerin luterilaiset pitäjät (suomeksi ja venäjäksi). Mukana vain nimet, jotka eivät ole tavallisia suomalaisia kylännimiä.
+  for (const [fi, ...ru] of [['Lempaala', 'lembolovo'], ['Toksova', 'toksovo'], ['Keltto', 'koltushi', 'koltuši'], ['Valkeasaari', 'beloostrov'], ['Rääpyvä', 'rjabovo', 'ryabovo'], ['Vuole', 'vartemjagi'],
+    ['Hatsina', 'gattšina', 'gatchina', 'gatšina'], ['Skuoritsa', 'skvoritsy'], ['Tuutari', 'duderhof'], ['Markkova', 'markovo'], ['Kupanitsa', 'kupanitsa'], ['Spankkova', 'spankovo'],
+    ['Moloskovitsa', 'moloskovitsy'], ['Soikkola', 'soikino'], ['Kaprio', 'koporje', 'koporye'], ['Liissilä', 'lisino'], ['Kolppana', 'kolpany'], ['Venjoki', 'vjandjoki'],
+    ['Novasolkka', 'novaja-soikka'], ['Inkere', 'ingerin'], ['Serepetta', 'serepetta'], ['Tyrö', 'tyrö'], ['Ropsu', 'ropša', 'ropsha'], ['Kosemkina', 'kosemkino'], ['Narvusi', 'narvuzi'],
+    ['Väärnoja', 'väärnoja'], ['Pietarhovi', 'peterhof', 'petergof'], ['Oranienbaum', 'lomonosov'], ['Jamburg', 'kingisepp'], ['Krasnoje Selo', 'krasnoje selo', 'krasnoye selo']])
+    paikka(fi, 'Inkeri', fi, ...ru);
+  paikka('Pietari', 'Venäjä', 'pietari', 'st. petersburg', 'st petersburg', 's:t petersburg', 'saint petersburg', 'sankt petersburg', 'sankt-peterburg', 'sankt peterburg', 'petersburg', 'petrograd', 'leningrad', 'pietarin kaupunki');
+  paikka('Kronstadt', 'Venäjä', 'kronstadt', 'kronstadtti', 'kronštadt', 'retusaari');
+  paikka('Moskova', 'Venäjä', 'moskova', 'moscow', 'moskva', 'moskau');
+  paikka('Petroskoi', 'Itä-Karjala', 'petroskoi', 'petrozavodsk', 'petrozavodsk');
+  paikka('Arkangeli', 'Venäjä', 'arkangeli', 'arkhangelsk', 'archangelsk', 'arkangelsk');
+  paikka('Murmansk', 'Venäjä', 'murmansk', 'muurmanski');
+  paikka('Tallinna', 'Viro', 'tallinna', 'tallinn', 'reval', 'räävel');
+  paikka('Narva', 'Viro', 'narva');
+  paikka('Tartto', 'Viro', 'tartto', 'tartu', 'dorpat');
+  paikka('Riika', 'Latvia', 'riika', 'riga');
+  paikka('Tukholma', 'Ruotsi', 'tukholma', 'stockholm');
+  paikka('Göteborg', 'Ruotsi', 'göteborg', 'gothenburg', 'göteborg');
+  paikka('Haaparanta', 'Ruotsi', 'haaparanta', 'haparanda');
+  paikka('Oslo', 'Norja', 'oslo', 'kristiania', 'christiania');
+  paikka('Kööpenhamina', 'Tanska', 'kööpenhamina', 'copenhagen', 'köpenhamn', 'københavn');
+  paikka('Berliini', 'Saksa', 'berliini', 'berlin');
+  paikka('Lontoo', 'Iso-Britannia', 'lontoo', 'london');
+  paikka('New York', 'Yhdysvallat', 'new york city', 'brooklyn', 'manhattan');
+})();
+const LAANIT_SV = new Set(['nyland', 'nylands', 'åbo', 'åbo och björneborg', 'åbo och björneborgs', 'tavastehus', 'tavastehus', 'viborg', 'viborgs', 's:t michel', 's:t michels', 'kuopio', 'vasa', 'uleåborg', 'uleåborgs', 'kymmenegård', 'kymmenegårds', 'österbotten', 'savolax', 'karelen', 'tavastland', 'satakunda', 'egentliga finland', 'kexholm', 'kexholms', 'nyslott', 'nyslotts', 'kajaneborg', 'kajaneborgs', 'savolax och kymmenegård', 'savolax och kymmenegårds']);
+// Suomen lääni tai maakunta (myös ruotsinkielinen "Vasa län", "Österbotten")
+function onSuomenAlue(f) {
+  if (ULKOMAAT.has(f) || ULKOALUEET.has(f)) return false;
+  if (MAAKUNNAT.has(f) || LAANIT.has(f) || LAANIT_SV.has(f) || /lääni$/.test(f)) return true;
+  const b = f.replace(/\s+(län|lääni|province|county)$/, '');
+  return b !== f && (LAANIT.has(b) || LAANIT_SV.has(b) || MAAKUNNAT.has(b));
+}
+// Onko merkinnän osa pelkkä maa tai maakunta (ei pitäjä tai kaupunki)? "Finland", "Savo", "Pohjois-Savo", "Saimaa area"
+function onPelkkaAlue(s) {
+  const f = fold(String(s).replace(/\(.*?\)/g, ' ').replace(/[?]/g, ' ')).replace(/\s+/g, ' ').trim();
+  return !f || MAAT.has(f) || ULKOMAAT.has(f) || ULKOALUEET.has(f) || (MAAKUNNAT.has(f) && !LAANIT.has(f)) ||
+    /(\slääni|\slän|\sprovince|\scounty|maakunta|\sregion|\sarea|\salue)$/.test(f);
+}
+// "Sverige (Ruotsi)" -> ['sverige (ruotsi)', 'sverige', 'ruotsi']
+function nimenMuodot(s) {
+  const f = fold(s).replace(/[.,;]+$/, '').trim(), out = [f];
+  const m = /^(.*?)\s*\((.*)\)\s*$/.exec(f);
+  if (m) out.push(m[1].trim(), m[2].trim());
+  return out.filter(Boolean);
+}
+const TYYPPISANAT = new Set(['torppa', 'torp', 'torpet', 'torppari', 'rusthålli', 'rustholli', 'rusthåll', 'rustholl', 'rusthollari', 'säteri', 'sätesgård', 'kartano', 'gård', 'gården', 'hemman', 'hemmanet', 'talo', 'tila', 'by', 'byn', 'kylä', 'kylässä', 'kylästä', 'mäkitupa', 'backstuga', 'sotilastorppa', 'soldattorp', 'krog', 'kievari', 'såg', 'saha', 'hautausmaa', 'kirkkomaa', 'kyrkogård', 'kirkko', 'kyrka', 'kortteli', 'kvarter', 'rivi', 'paikka', 'paikkanumero', 'hauta', 'lohko', 'osasto', 'nro', 'no', 'nr', 'gatan', 'alas', 'ylös', 'puustelli', 'boställe', 'lampuoti', 'tila', 'lahjoitusmaa', 'kruununtila', 'perintötila']);
+const KK_SANAT = /^(kirkonkylä|kirkonk\.?|kk|kyrkoby|kyrkbyn|kirkonkylässä|kirkkokylä)$/;
+const ETULIITTEET = /^(iso|vähä|suur|pikku|lill|stor|rinta|mäki|ala|yli|keski|ylä|lilla|stora|övre|öfre|nedre|västra|väster|wester|vester|östra|öster|norra|södra|länsi|itä|pohjois|etelä|uusi|vanha|nya|gamla)[-\s]?(.{3,})$/;
+
+function luo(RAW) {
+  const P = RAW.p, PA = RAW.pa;
+  const KEYS = PA.k, KNAMES = PA.n, KIDX = new Map(KEYS.map((k, i) => [k, i]));
+  const TOWNS = new Map((RAW.kau || []).map(([n, lat, lon]) => [fold(n), { nimi: n, lat, lon }]));
+  const AL = new Map(Object.entries(RAW.al || {}));
+  const PARISH_ROWS = KEYS.map(() => []);
+  const NAME_F = new Map(), NAME_K = new Map();
+  const addIdx = (m, k, r) => { if (!k) return; let a = m.get(k); if (!a) m.set(k, a = []); if (a[a.length - 1] !== r) a.push(r); };
+
+  const ROWS = RAW.r.map((a, i) => {
+    const [id, x, y, nimi, nimi2, muu, start, end, vi, rt, rki, rkyla, placeid, wd, yso, beb, her, df, a1560, maara] = a;
+    const v = vi.map(k => P[k]);
+    const r = { i, id, x, y, nimi, nimi2: nimi2 || nimi, muut: muu ? muu.split(';').map(s => s.trim()).filter(Boolean) : [],
+      start, end, v, rt, rkunta: P[rki], rkyla, placeid, wd, yso, beb, her, df, a1560, maara };
+    r.status = end === 9999 ? 'ole' : (end === 1944 ? 'luo' : 'lak');
+    r.vc = v.map(s => s.replace(/\?+/g, '').replace(/\s+/g, ' ').trim());
+    r.vu = v.map(s => s.includes('?'));
+    r.vl = r.vc.map(s => s.toLowerCase());
+    if (x != null) { const [lat, lon] = Koord.tm35ToWgs(x, y); r.lat = lat; r.lon = lon; }
+    const seen = new Set(), vars = [];
+    const add = (s, t) => {
+      if (!s) return;
+      for (const s2 of [s, s.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+\d+$/, '').trim()]) {
+        const f = fold(s2); if (!f || seen.has(f)) continue; seen.add(f);
+        vars.push({ s: s2, t, f, k: fuzzyKey(s2) });
+      }
+    };
+    add(nimi, 0); add(r.nimi2, 1); r.muut.forEach(m => add(m, 2)); add(rkyla, 3);
+    r.vars = vars;
+    for (const vv of vars) { addIdx(NAME_F, vv.f, r); addIdx(NAME_K, vv.k, r); }
+    // pitäjäavaimet: avain -> { mask (ajankohdat, bitti 11 = rekisterikunta 2013), role }
+    r.pk = new Map();
+    for (let j = 0; j < 12; j++) {
+      const pi = j < 11 ? vi[j] : rki;
+      for (const [k, role] of PA.v[pi] || []) {
+        let e = r.pk.get(k);
+        if (!e) { e = { mask: 0, role }; r.pk.set(k, e); PARISH_ROWS[k].push(r); }
+        e.mask |= 1 << j; if (role < e.role) e.role = role;
+      }
+    }
+    r.oldParish = r.vc.slice(0, 8).find(s => s) || r.vc.find(s => s) || '';
+    return r;
+  });
+  const BY_ID = new Map(ROWS.map(r => [r.id, r]));
+  const KEY_FK = KEYS.map(k => fuzzyKey(k));
+
+  /* --- Karjalan kartat (kuten versiossa 1.1) --- */
+  const KK = {
+    url: 'https://www.karjalankartat.fi/',
+    box: { e1: 4420000, e2: 4660000, n1: 6650000, n2: 7040000 }, rajaKm: 15,
+    maps: { pitaja20: ['Pitäjänkartta 1:20 000', 'OpenLayers.Layer.WMS_6', 20000], topo20: ['Topografinen kartta 1:20 000', 'OpenLayers.Layer.WMS_4', 20000], topo100: ['Topografinen kartta 1:100 000', 'OpenLayers.Layer.WMS_2', 50000] },
+    keys: r => r.kk.cls === 'luo' ? ['pitaja20', 'topo20', 'topo100'] : ['topo100'],
+    link(r, key) { const [, base, scale] = this.maps[key]; const txt = r.nimi + (r.oldParish ? ` (${r.oldParish})` : ''); return `${this.url}?language=fi&E=${Math.round(r.kk.E)}&N=${Math.round(r.kk.N)}&scale=${scale}&base=${base}&text=${encodeURIComponent(txt)}`; }
+  };
+  (function laskeKarjalanKartat() {
+    const B = KK.box, near = [], luo = [];
+    for (const r of ROWS) {
+      if (r.x == null || r.lat < 59.5 || r.lat > 63.5 || r.lon < 26 || r.lon > 34) { if (r.status === 'luo' && r.x != null) r.kkUlko = true; continue; }
+      const { E, N } = Koord.wgsToKKJ(r.lat, r.lon, 4);
+      const inside = E >= B.e1 && E <= B.e2 && N >= B.n1 && N <= B.n2;
+      if (r.status === 'luo') { luo.push(r); if (inside) r.kk = { E, N, cls: 'luo' }; else r.kkUlko = true; }
+      else if (inside) near.push([r, E, N]);
+      if (r.x != null) r._kkAll = true;
+    }
+    const pool = ROWS.filter(o => o._kkAll), lim = (KK.rajaKm * 1000) ** 2;
+    for (const [r, E, N] of near) {
+      if (r.status === 'lak') {
+        const nb = [];
+        for (const o of pool) { if (o === r) continue; const d = (o.x - r.x) ** 2 + (o.y - r.y) ** 2; if (nb.length < 5 || d < nb[nb.length - 1][0]) { nb.push([d, o]); nb.sort((a, b) => a[0] - b[0]); if (nb.length > 5) nb.pop(); } }
+        if (nb.filter(([, o]) => o.status === 'luo').length >= 3) { r.kk = { E, N, cls: 'luo' }; continue; }
+      }
+      if (luo.some(o => (o.x - r.x) ** 2 + (o.y - r.y) ** 2 <= lim)) r.kk = { E, N, cls: 'raja' };
+    }
+    pool.forEach(o => delete o._kkAll);
+  })();
+
+  /* --- Pitäjän tunnistus --- */
+  const pitajaCache = new Map();
+  function genEhdokkaat(w) {
+    const out = [];
+    const rules = [['joen', 'joki'], ['järven', 'järvi'], ['lahden', 'lahti'], ['niemen', 'niemi'], ['mäen', 'mäki'], ['veden', 'vesi'], ['kosken', 'koski'], ['salmen', 'salmi'], ['saaren', 'saari'], ['lammin', 'lampi'], ['rannan', 'ranta'], ['kankaan', 'kangas'], ['virran', 'virta'], ['kylän', 'kylä'], ['isten', 'inen'], ['nnön', 'ntö'], ['llan', 'lta'], ['rran', 'rta'], ['ngin', 'nki'], ['ksen', 's'], ['tin', 'tti'], ['kin', 'kki'], ['kan', 'kka'], ['kän', 'kkä'], ['tan', 'tta'], ['pin', 'ppi'], ['don', 'to'], ['een', 'e'], ['en', 'i'], ['in', 'i'], ['in', ''], ['n', '']];
+    if (w.startsWith('uuden') && w.length > 7) return genEhdokkaat(w.slice(5)).map(x => 'uusi' + x);
+    if (!w.endsWith('n')) return [];
+    for (const [a, b] of rules) if (w.endsWith(a)) out.push(w.slice(0, -a.length) + b);
+    return out;
+  }
+  function avaimesta(k, tapa, town) {
+    const kau = town || (k >= 0 ? TOWNS.get(KEYS[k]) : null) || null;
+    return { k, nimi: k >= 0 ? KNAMES[k] : town.nimi, tapa, kaupunki: kau || null, rivit: k >= 0 ? PARISH_ROWS[k] : [] };
+  }
+  function haeAvain(t) {
+    if (KIDX.has(t)) return avaimesta(KIDX.get(t), 'tarkka');
+    if (AL.has(t)) { const a = AL.get(t); if (KIDX.has(a)) return avaimesta(KIDX.get(a), 'rinnakkaisnimi'); if (TOWNS.has(a)) return avaimesta(-1, 'rinnakkaisnimi', TOWNS.get(a)); }
+    if (TOWNS.has(t)) return avaimesta(-1, 'kaupunki', TOWNS.get(t));
+    return null;
+  }
+  function tunnistaPitaja(txt) {
+    const alt = String(txt).split(/\s+[-–]\s+|\s*\/\s*/).filter(Boolean);
+    if (alt.length > 1) {   // "Ruotsinpyhtää - Strömfors", "Uusikylä/Orimattila"
+      for (const a of alt) { const r = tunnistaPitaja1(a); if (r) return r; }
+      return null;
+    }
+    return tunnistaPitaja1(txt);
+  }
+  function tunnistaPitaja1(txt) {
+    let t = fold(txt).replace(/[?!.:]/g, ' ').replace(/^(st|s:t|sankt)\s/, 's:t ').replace(/\s+/g, ' ').trim();
+    if (t.length < 2 || /^\d+$/.test(t)) return null;
+    if (pitajaCache.has(t)) return pitajaCache.get(t);
+    let res = haeAvain(t) || haeAvain(fold(txt).replace(/[?!]/g, '').trim());
+    if (!res) {
+      const m = /^(.+?)\s+(mlk|maalaiskunta|maaseurakunta|landskommun|lk|pitäjä|socken|församling|seurakunta|srk|kaupunki|kaupunkiseurakunta|stad|kunta|kauppala|köping|kappeli|kapell|kirkonkylä)$/.exec(t);
+      const base = m ? m[1] : t;
+      if (m) res = haeAvain(base) || (m[2] === 'pitäjä' ? haeAvain(t) : null);
+      if (!res) {
+        const words = base.split(' '), last = words.pop();
+        for (const c of genEhdokkaat(last)) { res = haeAvain([...words, c].join(' ')); if (res) { res.tapa = res.tapa === 'tarkka' ? 'tarkka' : res.tapa; break; } }
+      }
+      if (!res) {
+        // sumea: sama normalisoitu kirjoitusasu tai yhden merkin ero (vähintään 6 merkkiä)
+        const fk = fuzzyKey(base);
+        if (fk.length >= 4) {
+          let best = null, bd = 9, n = 0;
+          for (let k = 0; k < KEYS.length; k++) {
+            if (!PARISH_ROWS[k].length) continue;
+            const d = KEY_FK[k] === fk ? 0 : (fk.length >= 6 && KEY_FK[k][0] === fk[0] ? lev(KEY_FK[k], fk, 1) : 9);
+            if (d < bd) { bd = d; best = k; n = 1; } else if (d === bd) n++;
+          }
+          if (best != null && bd <= 1 && (bd === 0 || n === 1)) res = avaimesta(best, 'sumea');
+        }
+      }
+    }
+    pitajaCache.set(t, res);
+    return res;
+  }
+
+  /* --- Kirkonkylä ja pitäjän sijainti --- */
+  const kkCache = new Map();
+  function kirkonkyla(k) {
+    if (k < 0) return null;
+    if (kkCache.has(k)) return kkCache.get(k);
+    const key = KEYS[k], rows = PARISH_ROWS[k];
+    let best = null, bs = Infinity;
+    const bits = n => { let c = 0; while (n) { c += n & 1; n >>= 1; } return c; };
+    for (const r of rows) {
+      const e = r.pk.get(k);
+      let s = 99;
+      const m = /^(?:kirkonkylä|kyrkoby) \((.+)\)$/.exec(fold(r.nimi)) || /^(?:kirkonkylä|kyrkoby) \((.+)\)$/.exec(fold(r.nimi2));
+      const mp = m ? (m[1] === key || fold(KNAMES[k]) === m[1] ? { k } : tunnistaPitaja(m[1])) : null;
+      // "Kirkonkylä (X)": X:n pitää viitata tähän pitäjään (sama avain tai samat ajankohdat, esim. Mikkeli / Mikkelin pitäjä)
+      if (mp && (mp.k === k || (r.pk.has(mp.k) && (r.pk.get(mp.k).mask & e.mask & 0x7ff)))) s = 0;
+      else if (r.vars.some(v => v.f === key) && r.vars.some(v => /^(kirkonkylä|kyrkoby)$/.test(v.f))) s = 1;
+      else if (r.vars.some(v => v.f === key)) s = 2;
+      else if (r.vars.some(v => /^(kirkonkylä|kyrkoby|kyrkbacka)$/.test(v.f))) s = 3;
+      if (s < 99) { s = s * 100 + e.role * 30 + (r.x == null ? 50 : 0) - bits(e.mask); if (s < bs) { bs = s; best = r; } }
+    }
+    kkCache.set(k, best);
+    return best;
+  }
+  const centroidCache = new Map();
+  function keskipiste(k) {
+    if (centroidCache.has(k)) return centroidCache.get(k);
+    let sx = 0, sy = 0, n = 0;
+    for (const r of PARISH_ROWS[k]) { if (r.x == null || r.pk.get(k).role > 0) continue; sx += r.x; sy += r.y; n++; }
+    const res = n ? (() => { const [lat, lon] = Koord.tm35ToWgs(sx / n, sy / n); return { lat, lon, x: sx / n, y: sy / n }; })() : null;
+    centroidCache.set(k, res);
+    return res;
+  }
+  // Pitäjätason sijainti: kaupunki -> kirkonkylä -> pitäjän kylien keskipiste
+  function pitajanSijainti(p) {
+    if (p.kaupunki) return { lat: p.kaupunki.lat, lon: p.kaupunki.lon, tapa: 'kaupunki', kyla: null };
+    const kk = kirkonkyla(p.k);
+    if (kk && kk.x != null) return { lat: kk.lat, lon: kk.lon, tapa: 'kirkonkylä', kyla: kk };
+    const c = p.k >= 0 ? keskipiste(p.k) : null;
+    if (c) return { lat: c.lat, lon: c.lon, tapa: 'keskipiste', kyla: null };
+    return null;
+  }
+
+  /* --- Paikkamerkinnän osat --- */
+  function siivoaOsa(raw) {
+    let t = String(raw).replace(/\(.*?\)/g, ' ').replace(/[\[\]{}"“”?!]/g, ' ');
+    if (/^\s*\d{5}\s*$/.test(t)) return null;                                           // postinumero
+    if (/\d/.test(t) && /(tie|katu|kuja|polku|gatan|vägen|väg|tori|aukio|street|road)\b/i.test(t)) return null;   // katuosoite
+    t = t.replace(/\b(n:o|n:r|nro|no|nr)\.?\s*\d+\w*/gi, ' ').replace(/\b\d+[a-z]?\b/gi, ' ').replace(/[#:;]/g, ' ');
+    const words = t.split(/\s+/).filter(Boolean);
+    let kk = false;
+    const keep = [];
+    for (const w of words) {
+      const f = fold(w).replace(/[.,]$/, '');
+      if (KK_SANAT.test(f)) { kk = true; continue; }
+      if (TYYPPISANAT.has(f)) continue;
+      keep.push(w.replace(/[.,]+$/, ''));
+    }
+    const s = keep.join(' ').replace(/^[-–\s,.]+|[-–\s,.]+$/g, '').trim();
+    if (!s && !kk) return null;
+    return { raw: String(raw).trim(), t: s, kk };
+  }
+  // Osasta kokeiltavat nimimuodot: koko osa, sanat erikseen, ilman etuliitettä (Vähä-Sorsa -> Sorsa)
+  function muunnelmat(osa) {
+    const out = [], seen = new Set();
+    const add = (s, laji) => { const f = fold(s); if (f.length < 3 || seen.has(f) || TYYPPISANAT.has(f)) return; seen.add(f); out.push({ s, f, k: fuzzyKey(s), laji }); };
+    add(osa.t, 'koko');
+    const words = osa.t.split(/[\s]+/).filter(w => w.length >= 3);
+    if (words.length > 1) words.forEach(w => add(w, 'sana'));
+    for (const w of [osa.t, ...words]) {
+      for (const part of w.split('-')) if (part !== w && part.length >= 3) add(part, 'sana');
+      const m = ETULIITTEET.exec(fold(w));
+      if (m && m[2].length >= 4) add(m[2].replace(/^-/, ''), 'etuliite');
+    }
+    return out;
+  }
+  function taso(cv, v) {
+    if (cv.f === v.f) return 1;
+    if (cv.k && cv.k === v.k) return 2;
+    const a = cv.k, b = v.k;
+    if (!a || !b) return 0;
+    if (a.length >= 4 && b.startsWith(a) && b.length - a.length <= 4) return 3;
+    if (b.length >= 5 && a.startsWith(b) && a.length - b.length <= 2) return 3;
+    const L = a.length, max = L <= 3 ? 0 : L <= 8 ? 1 : 2;
+    if (max && a[0] === b[0] && lev(a, b, max) <= max) return 4;
+    return 0;
+  }
+  const aikaOk = (r, y) => y == null || ((r.start == null || y >= r.start - 60) && (r.end == null || r.end === 9999 || y <= r.end + 60));
+
+  // Etsii osille parhaat kylät annetuista ehdokasriveistä. ensisij = ensisijaisen pitäjän avain.
+  function haeKylat(osat, rivit, ensisij, vuosi, maxTaso) {
+    const per = nearestPeriod(vuosi ?? 1800);
+    const near = (1 << per) | (per > 0 ? 1 << (per - 1) : 0) | (per < 10 ? 1 << (per + 1) : 0) | (1 << 11);
+    const best = new Map();
+    osat.forEach((osa, oi) => {
+      const posP = oi === osat.length - 1 ? 0 : 1;
+      const mt = Math.min(maxTaso, osa.maxTaso || 9);
+      for (const cv of osa.cv) {
+        for (const r of rivit) {
+          let bl = 0, bv = null;
+          for (const v of r.vars) { const l = taso(cv, v); if (l && (!bl || l < bl || (l === bl && v.t < bv.t))) { bl = l; bv = v; if (l === 1 && v.t === 0) break; } }
+          if (!bl || bl > mt) continue;
+          const e = ensisij != null ? r.pk.get(ensisij) : null;
+          // koko osan osuma on parempi kuin yksittäisen sanan osuma (sana: +150, etuliitteetön: +160)
+          let s = bl * 100 + bv.t * 6 + (cv.laji === 'koko' ? 0 : cv.laji === 'sana' ? 150 : 160) + posP;
+          if (!aikaOk(r, vuosi)) s += 20;
+          if (e) s += ((e.mask & near) ? 0 : 5) + e.role * 4; else s += 10;
+          if (r.x == null) s += 3;
+          const o = best.get(r);
+          if (!o || s < o.pisteet) best.set(r, { rivi: r, taso: bl, pisteet: s, osa: osa.raw, muoto: cv.s, nimimuoto: bv });
+        }
+      }
+    });
+    return [...best.values()].sort((a, b) => a.pisteet - b.pisteet);
+  }
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  // Onko pitäjä a (vasemmalla) pitäjän tai kunnan b osa: valtaosa a:n kylistä on kuulunut b:hen jonakin aikana
+  // ("Yrjölä, Messukylä, Tampere"), tai b on kaupunki enintään 30 km päässä a:sta. Ei päde esim. "Massala, Kouvola,
+  // Valkeala", jossa Kouvola on Valkealan kylä (nykyinen Kouvola on Valkealaa laajempi).
+  function liittyy(a, b) {
+    if (a.k >= 0 && b.k >= 0) {
+      const rows = PARISH_ROWS[a.k].filter(r => r.pk.get(a.k).role === 0);
+      if (rows.length && rows.filter(r => r.pk.has(b.k)).length >= 0.6 * rows.length) return true;
+    }
+    if (b.kaupunki && a.k >= 0) {
+      const c = keskipiste(a.k); if (!c) return false;
+      const [E, N] = Koord.wgsToTm35(b.kaupunki.lat, b.kaupunki.lon);
+      return Math.hypot(c.x - E, c.y - N) < 30000;
+    }
+    return false;
+  }
+  function lahialue(osat, pitaja, vuosi, rajaM) {
+    const prow = pitaja.rivit.filter(r => r.x != null && r.pk.get(pitaja.k).role === 0);
+    if (!prow.length) return [];
+    const set = new Set(pitaja.rivit), out = new Map();
+    for (const osa of osat) for (const cv of osa.cv) {
+      const cand = new Set([...(NAME_F.get(cv.f) || []), ...(NAME_K.get(cv.k) || [])]);
+      for (const r of cand) {
+        if (set.has(r) || r.x == null) continue;
+        let d = Infinity; for (const p of prow) { const dd = dist(r, p); if (dd < d) d = dd; }
+        if (d > rajaM) continue;
+        const lvl = r.vars.some(v => v.f === cv.f) ? 1 : 2;
+        const s = 500 + lvl * 10 + d / 1000 + (aikaOk(r, vuosi) ? 0 : 20);
+        const o = out.get(r);
+        if (!o || s < o.pisteet) out.set(r, { rivi: r, taso: 5, pisteet: s, osa: osa.raw, muoto: cv.s, etaisyys: d, nimimuoto: r.vars.find(v => v.f === cv.f || v.k === cv.k) });
+      }
+    }
+    return [...out.values()].sort((a, b) => a.pisteet - b.pisteet);
+  }
+
+  /* --- Suomen ulkopuolisuuden tarkistus (ks. ULKOMAAT, ULKOALUEET, ULKOPAIKAT) ---
+     T = merkinnän osat, j = pitäjäksi valitun osan indeksi (-1 = ei pitäjää), maa = merkinnän vieras maa.
+     Palauttaa { teksti, maa, alue, paikka } tai null, jos paikka voi olla Suomessa. */
+  function ulkoTarkistus(paikka, T, j, maa) {
+    const tarkkaPit = o => !!(o && o.p && o.p.tapa !== 'sumea');
+    const muodot = o => [...nimenMuodot(o.raw), fold(o.t || '')];
+    const pit = j >= 0 ? T[j] : null;
+    // Ratkaiseva alue (Inkeri, Ruotsin lääni …) tai sekaalue (Leningradin alue). Oikealta vasemmalle, kunnes vastaan
+    // tulee tarkasti tunnistettu Suomen pitäjä: sen vasemmalla puolella olevat nimet ovat kyliä tai taloja ("Inkeri, Valkeala").
+    let alue = null, seka = null;
+    for (let k = T.length - 1; k >= 0; k--) {
+      const o = T[k];
+      const a = muodot(o).map(f => ULKOALUEET.get(f)).find(Boolean);
+      if (a) { if (a.laji === 'seka') { seka = seka || Object.assign({ osa: o.raw }, a); continue; } alue = Object.assign({ osa: o.raw }, a); break; }
+      if (tarkkaPit(o) && !o.alue) break;
+    }
+    // Inkerin pitäjä tai ulkomainen kaupunki pitäjän paikalla (oikealta pitäjäksi valittuun osaan asti)
+    let up = null, upOsa = null;
+    for (let k = T.length - 1; k >= Math.max(j, 0); k--) {
+      const o = T[k];
+      if (o.alue || o.ulkoAlue) continue;
+      if (tarkkaPit(o)) break;
+      const x = muodot(o).map(f => ULKOPAIKAT.get(f)).find(Boolean);
+      if (x) { up = x; upOsa = o; break; }
+    }
+    const suomenAlue = T.some(o => muodot(o).some(onSuomenAlue));
+    const sumea = pit && pit.p && pit.p.tapa === 'sumea' ? pit.p.nimi : null;
+    let teksti = null;
+    if (alue) teksti = `merkinnän osa "${alue.osa}" on ${alue.nimi === alue.maa ? `alue maassa ${alue.maa}` : `${alue.nimi} (${alue.maa})`}`;
+    else if (maa && maa.laji === 'muu') teksti = `maa on ${maa.nimi}`;
+    else if (up) teksti = (up.alue === 'Inkeri' ? `${up.nimi} on Inkerin pitäjä` : `${up.nimi} on Suomen ulkopuolinen kaupunki (${up.alue})`) +
+      (upOsa === pit && sumea ? `, ei ${sumea}` : '') + (paikka.suomi ? ', vaikka merkinnässä on maa Suomi' : '');
+    else if ((maa && maa.laji === 'venaja') || seka) {
+      if (!tarkkaPit(pit)) teksti = `${maa ? `maa on ${maa.nimi}` : `merkinnän osa "${seka.osa}" on Venäjällä`}, eikä merkinnästä tunnistettu Suomen tai luovutetun alueen pitäjää` + (sumea ? ` (nimi muistuttaa pitäjää ${sumea})` : '') +
+        '. Jos paikka on luovutetussa Karjalassa, hae kylä nimellä';
+    } else if (maa && maa.laji === 'ruotsi') {
+      if (!(tarkkaPit(pit) && suomenAlue)) teksti = 'maa on Ruotsi' + (tarkkaPit(pit) ? ` (merkinnässä ei ole Suomen lääniä tai maakuntaa, joka osoittaisi Suomen pitäjän ${pit.p.nimi} Ruotsin vallan ajalta)` : '');
+    }
+    if (!teksti && paikka.lat != null && !tarkkaPit(pit) && !paikka.koordOletus) {
+      const l = lahimmat(paikka.lat, paikka.lon, 1);
+      if (!l.length || l[0][0] > 40000) teksti = `lähteen koordinaatit ovat ${l.length ? Math.round(l[0][0] / 1000) + ' km:n päässä lähimmästä maakirjakylästä' : 'kyläaineiston alueen ulkopuolella'}`;
+    }
+    if (!teksti) return null;
+    return { teksti, syy: alue ? 'alue' : maa && maa.laji === 'muu' ? 'maa' : up ? 'paikka' : teksti.startsWith('lähteen') ? 'koordinaatit' : 'maa', maa: alue ? alue.maa : maa ? maa.nimi : up ? (up.alue === 'Inkeri' || up.alue === 'Itä-Karjala' ? 'Venäjä' : up.alue) : seka ? seka.maa : null, alue: alue ? alue.nimi : up && up.alue === 'Inkeri' ? 'Inkeri' : seka ? seka.nimi : null, paikka: up ? up.nimi : null };
+  }
+
+  // Onko kylä pitäjän kaima (kylän jokin nimi on sama kuin pitäjän nimi)
+  const kaima = (r, p) => { const f = fold(p.nimi); return r.vars.some(v => v.f === f); };
+  const TAPA_TEKSTI = { 1: 'tarkka nimi', 2: 'vanha kirjoitusasu', 3: 'nimen alkuosa', 4: 'sumea haku', 5: 'lähialue' };
+  /**
+   * Tunnistaa paikan. paikka = { osat, pitaja, lat, lon }, vuosi = tapahtumavuosi (tai null).
+   * Palauttaa { tila, taso, tapa, kyla, pitaja, sijainti, ehdokkaat, muutOsat, selitys }.
+   * tila: 'varma' | 'tarkista' | 'pitaja' | 'ei' | 'ulko' (Suomen ulkopuolella; res.vaihtoehto = tulkinta Suomen paikkana)
+   * suomeksi = true: ohitetaan Suomen ulkopuolisuuden tarkistus (käyttäjä on päättänyt, että paikka on Suomessa)
+   */
+  function tunnista(paikka, vuosi, suomeksi) {
+    const res = { tila: 'ei', taso: 6, tapa: '', kyla: null, pitaja: null, sijainti: null, ehdokkaat: [], muutOsat: [], selitys: '' };
+    if (!paikka) { res.selitys = 'Ei paikkatietoa.'; return res; }
+    // A. osat
+    const raw = [...paikka.osat.map(s => ({ s, ex: false })), ...(paikka.pitaja ? [{ s: paikka.pitaja, ex: true }] : [])];
+    // Vieras maa erillisessä maakentässä tai merkinnän viimeisenä osana ("Lempaala, Inkeri, Venäjä")
+    let maa = null;
+    if (paikka.maa) maa = nimenMuodot(paikka.maa).map(f => ULKOMAAT.get(f)).find(Boolean) || null;
+    for (let k = raw.length - 1; k >= 0; k--) {
+      if (/^[\s\d-]*$/.test(raw[k].s)) continue;                  // postinumero tms.
+      const m = !raw[k].ex && nimenMuodot(raw[k].s).map(f => ULKOMAAT.get(f)).find(Boolean);
+      if (m) { maa = maa || m; raw.splice(k, 1); }
+      break;
+    }
+    let T = [];
+    for (const [xi, x] of raw.entries()) {
+      const f = fold(x.s);
+      if (MAAT.has(f)) continue;
+      const o = siivoaOsa(x.s);
+      if (!o) continue;
+      o.pos = xi * 100;                                          // alkuperäinen järjestys (käänteisen järjestyksen haku)
+      o.ex = x.ex; o.alue = ON_MAAKUNTA(fold(o.t));
+      o.ulkoAlue = ULKOALUEET.has(fold(o.t)) || nimenMuodot(x.s).some(g => ULKOALUEET.has(g));
+      o.p = o.t ? tunnistaPitaja(o.t) : null;
+      T.push(o);
+    }
+    // B. pitäjä: oikeanpuoleisin tunnistettu pitäjä. Maakunnan tai läänin nimi kelpaa vain, jos vasemmalla ei ole muuta
+    // pitäjää. Sumeasti tunnistettu nimi kelpaa vain, jos tarkasti tunnistettua ei ole.
+    const tarkka = o => o.p && o.p.tapa !== 'sumea';
+    const etsiJ = () => {
+      for (const ok of [tarkka, o => !!o.p]) {
+        for (let k = T.length - 1; k >= 0; k--) {
+          if (!ok(T[k])) continue;
+          if (T[k].alue && T.slice(0, k).some(o => o.p && !o.alue)) continue;
+          return k;
+        }
+      }
+      return -1;
+    };
+    let j = etsiJ();
+    if (j < 0) {
+      // "Teuva Kakkuri": pitäjä ja talo samassa osassa ilman pilkkua
+      let jaettu = false;
+      const T2 = [];
+      for (const o of T) {
+        const ws = o.t.split(/\s+/);
+        const ps = ws.map(w => { const p = ws.length > 1 && w.length >= 4 ? tunnistaPitaja(w) : null; return p && p.tapa !== 'sumea' ? p : null; });
+        if (!ps.some(Boolean)) { T2.push(o); continue; }
+        const muu = siivoaOsa(ws.filter((_, k) => !ps[k]).join(' '));
+        if (muu) { Object.assign(muu, { ex: false, alue: false, p: null, pos: o.pos + ps.findIndex(x => !x) }); T2.push(muu); }
+        ws.forEach((w, k) => { if (ps[k]) T2.push({ raw: w, t: w, kk: false, ex: false, alue: false, p: ps[k], pos: o.pos + k }); });
+        jaettu = true;
+      }
+      if (jaettu) { T = T2; j = etsiJ(); }
+    }
+    // Suomen ulkopuolinen paikka?
+    if (!suomeksi) {
+      const u = ulkoTarkistus(paikka, T, j, maa);
+      if (u) {
+        Object.assign(res, { tila: 'ulko', taso: 6, tapa: 'Suomen ulkopuolella', ulko: u, muutOsat: T.map(o => o.raw) });
+        res.selitys = `Paikka on Suomen ulkopuolella: ${u.teksti}. Kyläaineisto kattaa vain Suomen alueen (myös vuonna 1944 luovutetut alueet), joten paikkaa ei sijoiteta kartalle.`;
+        const v = tunnista(paikka, vuosi, true);
+        // Suomen paikaksi tulkinta tarjotaan, jos pitäjä tunnistuu tarkasti tai jos ulkomaisuus perustuu vain nimeen (Lempaala ~ Lempäälä)
+        // Pelkkiä lähteen koordinaatteja ei tarjota Suomen paikkana: niille on oma valinta Käytä lähteen koordinaatteja
+        const vainKoord = v.sijainti && v.sijainti.tyyppi === 'oma' && !v.kyla && !v.pitaja;
+        if (paikka.lat != null && !paikka.koordOletus) res.selitys += ' Jos lähteen koordinaatit ovat oikeat, paikan voi sijoittaa niihin valitsemalla Käytä lähteen koordinaatteja.';
+        if (v.sijainti && !vainKoord && (u.syy === 'paikka' || (v.pitaja && v.pitaja.tapa !== 'sumea') || (!v.pitaja && u.syy !== 'koordinaatit'))) {
+          res.vaihtoehto = v;
+          res.selitys += ` Jos kyse on kuitenkin Suomen paikasta, valitse Tulkitse Suomen paikaksi: ${v.kyla ? `kylä ${v.kyla.nimi} (${pitajaNimi(v.kyla)})` : v.pitaja ? `pitäjä ${v.pitaja.nimi}` : 'lähteen koordinaatit'}.`;
+        }
+        return res;
+      }
+    }
+    if (j < 0) {
+      res.muutOsat = T.map(o => o.raw);
+      res.selitys = T.length ? 'Pitäjää tai kuntaa ei tunnistettu.' : 'Paikkamerkinnässä ei ollut tunnistettavaa nimeä.';
+      // Varakoordinaatteja (esim. Genin CSV) ei käytetä, jos merkinnässä on vain maa tai maakunta: ne osoittavat alueen keskipisteeseen
+      if (paikka.lat != null && paikka.koordVara && T.every(o => o.alue || o.ulkoAlue || onPelkkaAlue(o.raw))) {
+        res.selitys = (T.length ? 'Merkinnässä on vain maa tai maakunta.' : 'Merkinnässä on vain maa.') + (paikka.koordOletus
+          ? ' Lähteen koordinaatit ovat Genin oletussijainti Suomelle (Suomen keskipiste), joten niitä ei käytetä.'
+          : ' Lähteen koordinaatteja ei käytetä automaattisesti, koska ne osoittavat yleensä alueen keskipisteeseen. Jos tiedät niiden olevan oikeat, valitse Käytä lähteen koordinaatteja.');
+      } else if (paikka.lat != null && paikka.koordVara) {
+        // Varakoordinaatit voivat olla epätarkkoja (Genin automaattinen paikannus), joten paikka jää tarkistettavaksi
+        res.tila = 'tarkista'; res.sijainti = { lat: paikka.lat, lon: paikka.lon, tyyppi: 'oma' }; res.tapa = 'lähteen koordinaatit';
+        res.selitys += ' Paikka on sijoitettu lähteen koordinaatteihin, mutta ne voivat olla epätarkkoja. Tarkista sijainti ja valitse Käytä lähteen koordinaatteja, jos se on oikea.';
+      } else if (paikka.lat != null) {
+        res.tila = 'oma'; res.sijainti = { lat: paikka.lat, lon: paikka.lon, tyyppi: 'oma' }; res.tapa = 'lähteen koordinaatit';
+        res.selitys = 'Paikka on sijoitettu lähteen koordinaatteihin. ' + (T.length ? 'Merkinnästä ei tunnistettu pitäjää tai kuntaa, joten koordinaatteja ei voitu verrata siihen.' : 'Merkinnässä ei ole paikannimeä.');
+      }
+      return res;
+    }
+    // Pitäjäketju ("Yrjölä, Messukylä, Tampere"): vasemmalla oleva pitäjä on tarkempi, jos alueet liittyvät toisiinsa.
+    // Erillinen pitäjäkenttä (GEDCOMin CITY) on aina pitäjä, eikä ketjua silloin muodosteta.
+    let i = j;
+    for (let k = j - 1; k >= 0 && !T[j].ex; k--) {
+      if (T[k].alue) continue;                                   // "Messukylä, Häme, Tampere"
+      if (tarkka(T[k]) && !T[k].kk && liittyy(T[k].p, T[i].p)) { i = k; continue; }
+      break;
+    }
+    const ketju = T.slice(i, j + 1).filter((o, n) => o.p && (!o.alue || i + n === j));
+    let prim = T[i].p;
+    res.pitaja = prim;
+    // Maakunnan nimi pitäjän vasemmalla puolella voi olla myös kylän nimi (esim. Savo): haetaan vain tarkalla nimellä
+    const osat = T.slice(0, i).filter(o => o.t || o.kk);
+    osat.forEach(o => { if (o.alue) o.maxTaso = 1; });
+    osat.forEach(o => { o.cv = o.t ? muunnelmat(o) : []; });
+    const rivit = new Set();
+    for (const o of ketju) for (const r of o.p.rivit) rivit.add(r);
+    const ehd = haeKylat(osat.filter(o => o.cv.length), [...rivit], prim.k >= 0 ? prim.k : null, vuosi, 4);
+    // kirkonkylä-merkintä ("kk", "Kirkonkylä") ilman muuta nimeä
+    const kkOsa = osat.find(o => o.kk && !o.t) || (T[i].kk ? T[i] : null);
+    // Kirkonkylä-merkintä on vahvempi tieto kuin talon nimi, joka sattuu olemaan myös kylän nimi ("Anttila, Kirkonkylä, Iitti")
+    let valinta = null, kkKilpailija = null;
+    const kkRivi = kkOsa ? kirkonkyla(prim.k) : null;
+    if (kkRivi) {
+      valinta = { rivi: kkRivi, taso: 1, pisteet: 100, osa: kkOsa.raw, muoto: 'kirkonkylä', kirkonkyla: true };
+      kkKilpailija = ehd.find(e => e.rivi !== kkRivi && e.taso <= 2) || null;
+    } else if (ehd.length) valinta = ehd[0];
+    // Käänteinen järjestys ("Orivesi, Pehula, Maunula"): pitäjä ensin, sitten kylä ja talo. Kylää etsitään pitäjän
+    // oikealta puolelta vain, jos vasemmalta ei löytynyt kylää, ja vain tarkalla nimellä tai vanhalla kirjoitusasulla.
+    // Maakunnat, vieraat alueet ja muut tarkasti tunnistetut pitäjät ohitetaan. Tulos jää aina tarkistettavaksi.
+    let kaanteinen = null, ehdK = [];
+    if (!valinta && !T[j].ex) {
+      const oik = T.slice(j + 1).filter(o => (o.t || o.kk) && !o.alue && !o.ulkoAlue && !tarkka(o));
+      const kkO = oik.find(o => o.kk && !o.t);
+      const kkR = kkO ? kirkonkyla(prim.k) : null;
+      if (kkR) { valinta = { rivi: kkR, taso: 1, pisteet: 100, osa: kkO.raw, muoto: 'kirkonkylä', kirkonkyla: true }; kaanteinen = { osat: oik }; }
+      else if (oik.some(o => o.t)) {
+        const os = oik.filter(o => o.t).reverse();               // pitäjää lähin osa viimeiseksi (haeKylat suosii sitä)
+        os.forEach(o => { o.cv = muunnelmat(o); });
+        // Pitäjän kaima-kylä ohitetaan: "Haapasaari, Aspö" ja "Noormarkku, Norrmark" ovat saman pitäjän nimipareja
+        ehdK = haeKylat(os.filter(o => o.cv.length), [...rivit], prim.k >= 0 ? prim.k : null, vuosi, 2).filter(e => !kaima(e.rivi, prim));
+        if (ehdK.length) { valinta = ehdK[0]; kaanteinen = { osat: oik }; }
+      }
+    }
+    let lahi = [];
+    if (!valinta && osat.some(o => o.cv.length && !o.alue)) {
+      lahi = lahialue(osat.filter(o => o.cv.length && !o.alue), prim, vuosi, 15000);
+      if (lahi.length) valinta = lahi[0];
+    }
+    if (!valinta) {
+      const kk2 = osat.find(o => o.kk);
+      const kk = kk2 ? kirkonkyla(prim.k) : null;
+      if (kk) valinta = { rivi: kk, taso: 1, pisteet: 100, osa: kk2.raw, muoto: 'kirkonkylä', kirkonkyla: true };
+    }
+    let ketjuKyla = null;
+    if (!valinta && ketju.length > 1 && !osat.length) {
+      // "Kouvola, Valkeala": vasemmanpuoleinen pitäjänimi voi olla oikeanpuoleisen pitäjän kylä
+      const last = ketju[ketju.length - 1].p;
+      const os = ketju.slice(0, -1).map(o => Object.assign({}, o, { cv: muunnelmat(o) }));
+      const e2 = haeKylat(os, last.rivit, last.k >= 0 ? last.k : null, vuosi, 2);
+      if (e2.length) { valinta = e2[0]; ketjuKyla = e2; res.pitaja = last; }
+    }
+    // Toinen pitäjä: jos tunnistetun pitäjän kylistä ei löytynyt mitään, mutta merkinnässä on toinenkin tarkasti
+    // tunnistettu pitäjä, jonka kyliin muut osat sopivat ("Orivesi Pajukanta Sakkola" = pitäjä, kylä, talo).
+    let vaihto = null;
+    if (!valinta && !T[j].ex) {
+      let paras = null;
+      T.forEach((o, k) => {
+        if ((k >= i && k <= j) || !tarkka(o) || o.alue || o.ex || o.p.k < 0 && !o.p.kaupunki) return;
+        if (o.p.k >= 0 && prim.k >= 0 && o.p.k === prim.k) return;
+        // Toisiinsa liittyvät pitäjät ("Kangasala, Orivesi") kuvaavat samaa aluetta eri aikoina: ei vaihdeta
+        if (liittyy(o.p, prim) || liittyy(prim, o.p)) return;
+        const muut = T.filter((x, n) => n !== k && x.t && !x.alue && !x.ulkoAlue);
+        const jalk = muut.filter(x => x.pos > o.pos).sort((a, b) => a.pos - b.pos), ed = muut.filter(x => x.pos < o.pos).sort((a, b) => b.pos - a.pos);
+        const os = [...jalk, ...ed].reverse().map(x => Object.assign({}, x, { cv: muunnelmat(x) })).filter(x => x.cv.length);
+        if (!os.length || !o.p.rivit.length) return;
+        // Kylä, joka kuuluu myös alkuperäiseen pitäjään, ei ole peruste vaihtaa pitäjää
+        const e3 = haeKylat(os, o.p.rivit, o.p.k >= 0 ? o.p.k : null, vuosi, 2).filter(e => !(prim.k >= 0 && e.rivi.pk.has(prim.k)) && !kaima(e.rivi, o.p));
+        if (e3.length && (!paras || e3[0].pisteet < paras.ehd[0].pisteet)) paras = { k, p: o.p, ehd: e3, osat: os };
+      });
+      if (paras) {
+        vaihto = { vanha: prim, osat: paras.osat };
+        prim = paras.p; res.pitaja = paras.p; valinta = paras.ehd[0]; ehdK = paras.ehd; kaanteinen = { osat: paras.osat };
+      }
+    }
+    if (valinta) {
+      const r = valinta.rivi;
+      res.kyla = r; res.taso = valinta.taso;
+      res.tapa = valinta.kirkonkyla ? 'kirkonkylä' : TAPA_TEKSTI[valinta.taso];
+      const kaikki = [...(ketjuKyla || ehd), ...ehdK, ...lahi];
+      const uniq = []; const s = new Set();
+      for (const e of kaikki) if (!s.has(e.rivi)) { s.add(e.rivi); uniq.push(e); }
+      res.ehdokkaat = uniq.slice(0, 8);
+      const toinen = uniq.find(e => e.rivi !== r);
+      const epavarma = toinen && toinen.taso === valinta.taso && toinen.pisteet - valinta.pisteet < 10 && valinta.taso <= 2;
+      res.tila = valinta.taso <= 2 && !epavarma && !kkKilpailija && !kaanteinen && prim.tapa !== 'sumea' ? 'varma' : 'tarkista';
+      if (kkKilpailija) { res.ehdokkaat = [valinta, ...res.ehdokkaat.filter(e => e.rivi !== r)].slice(0, 8); }
+      if (epavarma) res.tapa = 'useita ehdokkaita';
+      else if (kaanteinen) res.tapa += ' (käänteinen järjestys)';
+      res.muutOsat = (vaihto ? vaihto.osat.slice().reverse() : kaanteinen ? [...osat, ...kaanteinen.osat] : osat).filter(o => o.raw !== valinta.osa && !o.alue).map(o => o.raw);
+      if (kaanteinen) res.kaanteinen = true;
+      const pit = res.pitaja.nimi;
+      res.selitys = `Pitäjä ${pit}${prim.tapa !== 'tarkka' ? ` (${prim.tapa})` : ''}. Kylä ${r.nimi}: ${valinta.kirkonkyla ? 'pitäjän kirkonkylä' : `osa "${valinta.osa}" → ${TAPA_TEKSTI[valinta.taso]}${valinta.nimimuoto && valinta.nimimuoto.t ? ` (${['nykyinen nimi', 'vanha kirjoitusasu', 'muu nimimuoto', 'rekisterikylä'][valinta.nimimuoto.t]} ${valinta.nimimuoto.s})` : ''}`}${valinta.etaisyys != null ? `, ${(valinta.etaisyys / 1000).toFixed(1).replace('.', ',')} km pitäjän kylistä` : ''}.` +
+        (epavarma ? ` Myös ${toinen.rivi.nimi} sopii yhtä hyvin.` : '') + (kkKilpailija ? ` Merkinnän osa "${kkKilpailija.osa}" on myös kylän ${kkKilpailija.rivi.nimi} nimi.` : '') + (res.muutOsat.length ? ` Muut osat (talo tms.): ${res.muutOsat.join(', ')}.` : '') +
+        (vaihto ? ` Merkinnän osia ei löytynyt pitäjän ${vaihto.vanha.nimi} kylistä, mutta osa "${valinta.osa}" on pitäjän ${pit} kylä, joten pitäjäksi tulkittiin ${pit}. Merkintä luettiin järjestyksessä pitäjä, kylä, talo, joten tarkista tulos.`
+          : kaanteinen ? ' Kylä löytyi pitäjän jälkeen olevista osista, eli merkintä luettiin järjestyksessä pitäjä, kylä, talo. Tarkista tulos.' : '');
+      if (r.x != null) res.sijainti = { lat: r.lat, lon: r.lon, tyyppi: 'kyla' };
+      else {
+        const ps = pitajanSijainti(res.pitaja);
+        if (ps) res.sijainti = { lat: ps.lat, lon: ps.lon, tyyppi: 'pitaja' };
+        res.selitys += ' Kylällä ei ole koordinaatteja, joten se näytetään pitäjän kohdalla.';
+      }
+    } else {
+      res.tila = 'pitaja'; res.taso = 6;
+      const ps = pitajanSijainti(prim);
+      res.tapa = ps ? (ps.tapa === 'kaupunki' ? 'kaupunki' : ps.tapa === 'kirkonkylä' ? 'pitäjä (kirkonkylä)' : 'pitäjä (keskipiste)') : 'pitäjä';
+      if (ps) res.sijainti = { lat: ps.lat, lon: ps.lon, tyyppi: 'pitaja' };
+      res.muutOsat = osat.filter(o => !o.alue).map(o => o.raw);
+      res.ehdokkaat = haeKylat(osat.filter(o => o.cv.length), [...rivit], prim.k >= 0 ? prim.k : null, vuosi, 4).slice(0, 5);
+      res.selitys = `Pitäjä ${prim.nimi}${prim.tapa !== 'tarkka' ? ` (${prim.tapa})` : ''}. ` + (res.muutOsat.length ? `Osia ${res.muutOsat.map(s => `"${s}"`).join(', ')} ei löytynyt pitäjän maakirjakylistä (talo, torppa tai puuttuva kylä).` : 'Merkinnässä ei ole kylää.') +
+        (ps ? ` Sijoitettu ${ps.tapa === 'kaupunki' ? 'kaupungin keskustaan' : ps.tapa === 'kirkonkylä' ? `pitäjän kirkonkylään (${ps.kyla.nimi})` : 'pitäjän kylien keskipisteeseen'}.` : ' Pitäjälle ei löytynyt sijaintia.');
+      if (!ps) res.tila = 'ei';
+    }
+    // GEDCOMin MAP-koordinaatit (varakoordinaatit eli CSV käsitellään yllä)
+    if (paikka.lat != null && !paikka.koordVara) lahteenKoordinaatit(res, paikka);
+    return res;
+  }
+
+  /* --- Lähteen koordinaatit (GEDCOMin MAP) ---
+     Paikka sijoitetaan lähteen koordinaatteihin, jos ne ovat enintään 5 km päässä merkinnästä tunnistetusta kylästä
+     tai 10 km päässä pitäjän lähimmästä kylästä. Kylärajan tiukkuus estää, että sukuohjelman kunnan tarkkuudella
+     hakemat koordinaatit syrjäyttävät tunnistetun kylän. Muuten paikka jää tunnistettuun sijaintiin tarkistettavaksi, ja käyttäjä
+     voi valita Käytä lähteen koordinaatteja. Jos merkinnästä ei tunnistettu mitään, koordinaatteja käytetään sellaisinaan. */
+  const KOORD_RAJA_KYLA = 5000, KOORD_RAJA_PITAJA = 10000;
+  const kmTeksti = d => (d / 1000).toFixed(1).replace('.', ',') + ' km';
+  function koordEro(res, lat, lon) {
+    const [E, N] = Koord.wgsToTm35(lat, lon);
+    if (res.kyla && res.kyla.x != null) return { d: Math.hypot(res.kyla.x - E, res.kyla.y - N), mihin: `kylästä ${res.kyla.nimi}`, raja: KOORD_RAJA_KYLA };
+    if (res.pitaja) {
+      let d = Infinity;
+      for (const r of res.pitaja.rivit || []) if (r.x != null) d = Math.min(d, Math.hypot(r.x - E, r.y - N));
+      if (!isFinite(d) && res.sijainti) { const [e2, n2] = Koord.wgsToTm35(res.sijainti.lat, res.sijainti.lon); d = Math.hypot(e2 - E, n2 - N); }
+      if (isFinite(d)) return { d, mihin: `pitäjän ${res.pitaja.nimi} lähimmästä kylästä`, raja: KOORD_RAJA_PITAJA };
+    }
+    return null;
+  }
+  function lahteenKoordinaatit(res, paikka) {
+    const e = koordEro(res, paikka.lat, paikka.lon), tunn = res.selitys;
+    res.lahdeKoord = { ero: e ? e.d : null, mihin: e ? e.mihin : null };
+    if (!e || e.d <= e.raja) {
+      res.tila = 'oma'; res.sijainti = { lat: paikka.lat, lon: paikka.lon, tyyppi: 'oma' }; res.tapa = 'lähteen koordinaatit';
+      res.selitys = `Paikka on sijoitettu lähteen koordinaatteihin${e ? `, ${kmTeksti(e.d)} ${e.mihin}` : ''}. Ilman koordinaatteja paikka tunnistettaisiin näin: ${tunn}`;
+    } else {
+      res.tila = 'tarkista'; res.tapa = 'lähteen koordinaatit ristiriidassa';
+      res.selitys = `Lähteen koordinaatit ovat ${kmTeksti(e.d)} päässä ${e.mihin}, joten paikka on sijoitettu merkinnästä tunnistettuun sijaintiin. Jos koordinaatit ovat oikeat, valitse Käytä lähteen koordinaatteja. Tunnistus merkinnästä: ${tunn}`;
+    }
+  }
+
+  /* --- Kylähaku käyttöliittymää varten (nimellä, pitäjän läheisyys ensin) --- */
+  function haeKylaa(q, pitaja, max) {
+    const qf = fold(q), qk = fuzzyKey(q);
+    if (qf.length < 2) return [];
+    const L = qk.length, maxD = L <= 3 ? 0 : L <= 6 ? 1 : 2;
+    const c = pitaja && pitaja.k >= 0 ? keskipiste(pitaja.k) : null;
+    const out = [];
+    for (const r of ROWS) {
+      let sc = 99;
+      for (const v of r.vars) {
+        let s = 99;
+        if (v.f === qf) s = 0; else if (v.f.startsWith(qf)) s = 1; else if (v.k === qk) s = 2; else if (L >= 3 && v.k.startsWith(qk)) s = 3;
+        else if (maxD && v.k[0] === qk[0] && lev(v.k, qk, maxD) <= maxD) s = 4; else if (qf.length >= 3 && v.f.includes(qf)) s = 5;
+        if (s < sc) sc = s;
+      }
+      if (sc === 99) continue;
+      let d = null;
+      if (pitaja && pitaja.k >= 0 && r.pk.has(pitaja.k)) d = 0;
+      else if (c && r.x != null) d = Math.hypot(r.x - c.x, r.y - c.y);
+      out.push({ rivi: r, s: sc, d });
+    }
+    out.sort((a, b) => (a.d == null) - (b.d == null) || (a.d != null && b.d != null && (Math.min(a.d, 60000) - Math.min(b.d, 60000))) || a.s - b.s || coll.compare(a.rivi.nimi, b.rivi.nimi));
+    return out.slice(0, max || 50);
+  }
+  function lahimmat(lat, lon, n) {
+    const [E, N] = Koord.wgsToTm35(lat, lon), arr = [];
+    for (const o of ROWS) { if (o.x == null) continue; const d = Math.hypot(o.x - E, o.y - N); if (arr.length < n || d < arr[arr.length - 1][0]) { arr.push([d, o]); arr.sort((a, b) => a[0] - b[0]); if (arr.length > n) arr.pop(); } }
+    return arr;
+  }
+  // Kylän pitäjä näytettäväksi: ensisijaisesti 1850 (sukututkimuksen keskeinen aika), sitten lähimmät ajankohdat
+  function pitajaNimi(r) {
+    for (const i of [6, 5, 7, 4, 3, 8, 2, 1, 0, 9, 10]) if (r.vc[i]) return r.vc[i].split(',')[0].trim();
+    return '';
+  }
+  // Kylän pitäjä tunnistustuloksen muodossa (käyttäjän valitsema kylä toisesta pitäjästä).
+  // Ensisijaisesti pitäjäNimi-funktion antama pitäjä, muuten kylän ensisijainen pitäjäavain.
+  function kylanPitaja(r) {
+    const p = tunnistaPitaja(pitajaNimi(r));
+    if (p && (p.k < 0 || r.pk.has(p.k))) return p;
+    let paras = null;
+    for (const [k, e] of r.pk) if (!paras || e.role < paras[1].role || (e.role === paras[1].role && (e.mask >> 6 & 1) > (paras[1].mask >> 6 & 1))) paras = [k, e];
+    return paras ? avaimesta(paras[0], 'kylästä') : p;
+  }
+
+  return { ROWS, BY_ID, KK, KEYS, KNAMES, TOWNS, tunnista, tunnistaPitaja, kirkonkyla, pitajanSijainti, haeKylaa, lahimmat, pitajaNimi, kylanPitaja, keskipiste, PARISH_ROWS };
+}
+
+/* ---------------- Vienti (tekstimuodot) ---------------- */
+function csvRivi(arr) { return arr.map(v => { v = String(v ?? ''); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';'); }
+const dec = (n, d) => n == null ? '' : n.toFixed(d).replace('.', ',');
+
+const SK = { jasennaCsv, lueCsvPvm, lueCsvKoord, lueKoordinaatit, ykjToWgs, onPelkkaAlue, geniMerkinnatTekstista, geniMerkinnatPdf, jasennaGeniRaportti, jasennaGeniPdf, geniHenkilo, sukupuoliNimesta, onkoPdf, HAARAT, HAARAKOODIT, SOSA_HAARA, esivanhempiaArvio, juuriEhdokkaat, sukuhaarat, Koord, coordFormats, fmtDDM, fmtDMS, fold, fuzzyKey, lev, coll, YEARS, nearestPeriod, TYYPIT, RYHMAT, lueGedPvm, lueTekstiPvm, pvmTeksti, dekoodaa, jasennaGedcom, jasennaGeniTeksti, jasennaTiedosto, poistaElavat, teePaikka, luo, csvRivi, dec };
+if (typeof module !== 'undefined' && module.exports) module.exports = SK; else root.SK = SK;
+})(typeof window !== 'undefined' ? window : this);
