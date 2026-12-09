@@ -1539,7 +1539,11 @@ function luo(RAW) {
       for (const a of alt) { const r = tunnistaPitaja1(a); if (r) return r; }
       return null;
     }
-    return tunnistaPitaja1(txt);
+    const r = tunnistaPitaja1(txt);
+    // "Borgå-Porvoo", "Turku-Åbo": saman pitäjän nimet kahdella kielellä ilman välilyöntejä
+    const h = (!r || r.tapa === 'sumea') && /^[^\s-]{3,}-[^\s-]{3,}$/.test(String(txt).trim()) ? String(txt).trim().split('-').map(tunnistaPitaja1) : null;
+    if (h && h[0] && h[1] && h[0].tapa !== 'sumea' && h[1].tapa !== 'sumea' && ((h[0].k >= 0 && h[0].k === h[1].k) || (h[0].kaupunki && h[0].kaupunki === h[1].kaupunki))) return h[0];
+    return r;
   }
   function tunnistaPitaja1(txt) {
     let t = fold(txt).replace(/[?!.:]/g, ' ').replace(/^(st|s:t|sankt)\s/, 's:t ').replace(/\s+/g, ' ').trim();
@@ -1555,7 +1559,7 @@ function luo(RAW) {
     if (pitajaCache.has(t)) return pitajaCache.get(t);
     let res = haeAvain(t) || haeAvain(fold(txt).replace(/[?!]/g, '').trim());
     if (!res) {
-      const m = /^(.+?)\s+(mlk|maalaiskunta|maaseurakunta|landskommun|lk|pitäjä|socken|församling|seurakunta|srk|kaupunki|kaupunkiseurakunta|stad|kunta|kauppala|köping|kappeli|kapell|kirkonkylä)$/.exec(t);
+      const m = /^(.+?)\s+(mlk|maalaiskunta|maaseurakunta|landskommun|lk|pitäjä|socken|församling|seurakunta|srk|msrk|kaupunki|kaupunkiseurakunta|stad|kunta|kauppala|köping|kappeli|kapell|kirkonkylä)$/.exec(t);
       const base = m ? m[1] : t;
       if (m) res = haeAvain(base) || (m[2] === 'pitäjä' ? haeAvain(t) : null);
       if (!res) {
@@ -1572,7 +1576,7 @@ function luo(RAW) {
             const d = KEY_FK[k] === fk ? 0 : (fk.length >= 6 && KEY_FK[k][0] === fk[0] ? lev(KEY_FK[k], fk, 1) : 9);
             if (d < bd) { bd = d; best = k; n = 1; } else if (d === bd) n++;
           }
-          if (best != null && bd <= 1 && (bd === 0 || n === 1)) res = avaimesta(best, 'sumea');
+          if (best != null && bd <= 1 && (bd === 0 || n === 1)) { res = avaimesta(best, 'sumea'); res.ero = bd; }   // ero 0: sama nimi normalisoituna (Iso-Kyrö)
         }
       }
     }
@@ -1636,6 +1640,7 @@ function luo(RAW) {
     let t = String(raw).replace(/\(.*?\)/g, ' ').replace(/[\[\]{}"“”?!]/g, ' ');
     if (/^\s*\d{5}\s*$/.test(t)) return null;                                           // postinumero
     if (/\d/.test(t) && /(tie|katu|kuja|polku|gatan|vägen|väg|tori|aukio|street|road)\b/i.test(t)) return null;   // katuosoite
+    t = t.replace(/(^|\s)([Ss]):(t|ta)(?=\s)/g, '$1$2$3');                               // "S:t Marie" -> "St Marie" (kaksoispiste ei katkaise)
     t = t.replace(/\b(n:o|n:r|nro|no|nr)\.?\s*\d+\w*/gi, ' ').replace(/\b\d+[a-z]?\b/gi, ' ').replace(/[#:;]/g, ' ');
     const words = t.split(/\s+/).filter(Boolean);
     let kk = false;
@@ -1804,6 +1809,14 @@ function luo(RAW) {
     const n = lev(a, b, 4), d = etaisyysPitajasta(v.rivi, pitaja);
     return [n >= 1 && n <= 4 ? `${n} kirjaimen ero` : 'eri kirjoitusasu', d != null ? `${kmT(d)} ${pitaja.kaupunki ? 'kaupungin keskustasta' : 'kirkonkylästä'}` : ''].filter(Boolean).join(', ');
   }
+  // Selitys, kun sumeasti tunnistetun pitäjän sijaan valittiin samanniminen kylä
+  function sumeaKylaTeksti(sk, r) {
+    const t = sk.tuki[0];
+    return (t ? ` Osa "${t.osa}" ${t.taso <= 2 ? 'on saman kylän toinen nimimuoto' : 'muistuttaa saman kylän toista nimimuotoa'} ${t.nimimuoto ? t.nimimuoto.s : r.nimi}.` : '') +
+      ` Osa "${sk.osa.raw}" muistuttaa myös pitäjän nimeä ${sk.sumea.nimi}, mutta merkinnässä ei ole tarkasti tunnistettua pitäjää, ja ` +
+      (sk.peruste === 'koordinaatit' ? `lähteen koordinaatit ovat ${kmT(sk.ek)} päässä kylästä` : sk.peruste === 'nimimuoto' ? 'merkinnässä on myös kylän toinen nimimuoto' : `${r.nimi} on ainoa tämänniminen kylä`) +
+      `, joten paikka sijoitettiin kylään. Jos tarkoitettu on pitäjä ${sk.sumea.nimi}, valitse se painikkeella.`;
+  }
   /**
    * Tunnistaa paikan. paikka = { osat, pitaja, lat, lon }, vuosi = tapahtumavuosi (tai null).
    * Palauttaa { tila, taso, tapa, kyla, pitaja, sijainti, ehdokkaat, muutOsat, selitys }.
@@ -1841,6 +1854,13 @@ function luo(RAW) {
       o.ex = x.ex; o.alue = ON_MAAKUNTA(fold(o.t));
       o.ulkoAlue = ULKOALUEET.has(fold(o.t)) || nimenMuodot(x.s).some(g => ULKOALUEET.has(g));
       o.p = o.t && !(opt && opt.ohita && opt.ohita.has(x.s)) ? tunnistaPitaja(o.t) : null;   // ohita: alueristiriidan uusi yritys
+      // Erillinen pitäjäkenttä (GEDCOMin CITY) kahdella nimellä: "Porvoo, Borgå", "Bjernå-Perniö", "Teuva - Östermark"
+      if (x.ex && (!o.p || o.p.tapa === 'sumea')) {
+        for (const pala of x.s.split(/\s*[,;/]\s*|\s*[-–]\s*/)) {
+          const q = pala.trim().length >= 3 ? tunnistaPitaja(pala.trim()) : null;
+          if (q && q.tapa !== 'sumea') { o.p = q; break; }
+        }
+      }
       const elS = o.p && /\(/.test(x.s) ? erotaLaani(x.s) : null;  // "Pyhäjärvi (Ol)": sulut poistuvat siivouksessa
       if (elS) o.p = tarkennaLaanilla(o.p, elS.koodit);
       o.laaniKoodit = lk || null;
@@ -1855,22 +1875,39 @@ function luo(RAW) {
     // B. pitäjä: oikeanpuoleisin tunnistettu pitäjä. Maakunnan tai läänin nimi kelpaa vain, jos vasemmalla ei ole muuta
     // pitäjää. Sumeasti tunnistettu nimi kelpaa vain, jos tarkasti tunnistettua ei ole.
     const tarkka = o => o.p && o.p.tapa !== 'sumea';
+    // Sumeasti tunnistettu pitäjä vasemmalla ohittaa läänin nimisen pitäjän ("Pyhtaa, Viipuri") vain, jos se on läänin
+    // alueella eikä osa ole läänin nimisen pitäjän kylä ("Mattila, Kymi", "Soinlahti, Kuopio", "Seppola, Mikkeli")
+    const vasenPitaja = (o, a, k) => {
+      if (!o.p || o.alue) return false;
+      if (a.p && samaP(o.p, a.p)) return false;                // "Viipurin msrk, …, Viipuri"
+      if (tarkka(o) || !tarkka(a) || !a.laaniKoodit) return true;
+      const ps = pitajanSijainti(o.p);
+      if (ps && !laaniSisalla(ps.lat, ps.lon, a.laaniKoodit, 0)) return false;
+      const os = T.slice(0, k).filter(x => x.t && !x.alue).map(x => Object.assign({}, x, { cv: muunnelmat(x) })).filter(x => x.cv.length);
+      if (os.length && a.p.rivit.length && haeKylat(os, a.p.rivit, a.p.k >= 0 ? a.p.k : null, vuosi, 2).length) return false;
+      return true;
+    };
+    // Läänin niminen pitäjä kahdella kielellä ("Viipuri, Viborg", "Kymi, Kymmene") on pitäjä eikä lääni
+    const samaP = (a, b) => (a.k >= 0 && a.k === b.k) || (!!a.kaupunki && a.kaupunki === b.kaupunki);
+    const pariNimi = k => tarkka(T[k]) && T.some((o, n) => n !== k && tarkka(o) && samaP(o.p, T[k].p) && fold(o.t) !== fold(T[k].t));
     const etsiJ = () => {
       for (const ok of [tarkka, o => !!o.p]) {
         for (let k = T.length - 1; k >= 0; k--) {
           if (!ok(T[k])) continue;
-          if (T[k].alue && T.slice(0, k).some(o => o.p && !o.alue)) continue;
+          if (T[k].alue && !pariNimi(k) && T.slice(0, k).some(o => vasenPitaja(o, T[k], k))) continue;
           return k;
         }
       }
       return -1;
     };
     let j = etsiJ();
-    if (j < 0) {
-      // "Teuva Kakkuri": pitäjä ja talo samassa osassa ilman pilkkua
+    // Kaksi nimeä samassa osassa ilman pilkkua ("Teuva Kakkuri", "Strömfors Ruotsinpyhtää"): jaetaan, jos tarkasti
+    // tunnistettua pitäjää ei muuten löydy
+    if (j < 0 || !tarkka(T[j])) {
       let jaettu = false;
       const T2 = [];
       for (const o of T) {
+        if (o.alue || o.laaniKoodit) { T2.push(o); continue; }   // "Kuopion lääni" ei ole pitäjä ja talo
         const ws = o.t.split(/\s+/);
         const ps = ws.map(w => { const p = ws.length > 1 && w.length >= 4 ? tunnistaPitaja(w) : null; return p && p.tapa !== 'sumea' ? p : null; });
         if (!ps.some(Boolean)) { T2.push(o); continue; }
@@ -1921,6 +1958,7 @@ function luo(RAW) {
     // Erillinen pitäjäkenttä (GEDCOMin CITY) on aina pitäjä, eikä ketjua silloin muodosteta.
     let i = j;
     for (let k = j - 1; k >= 0 && !T[j].ex; k--) {
+      if (T[k].alue && tarkka(T[k]) && samaP(T[k].p, T[i].p)) { i = k; continue; }   // "Mikkeli, S:t Michel": rinnakkaisnimi
       if (T[k].alue) continue;                                   // "Messukylä, Häme, Tampere"
       if (tarkka(T[k]) && !T[k].kk && liittyy(T[k].p, T[i].p)) { i = k; continue; }
       break;
@@ -1934,7 +1972,32 @@ function luo(RAW) {
     osat.forEach(o => { o.cv = o.t ? muunnelmat(o) : []; });
     const rivit = new Set();
     for (const o of ketju) for (const r of o.p.rivit) rivit.add(r);
-    const ehd = haeKylat(osat.filter(o => o.cv.length), [...rivit], prim.k >= 0 ? prim.k : null, vuosi, 4);
+    // Sumeasti tunnistettu pitäjä vai tarkka kylän nimi ("Munkkala, Munkeby" ~ Munsala): jos pitäjäksi tulkittu osa on
+    // jonkin kylän tarkka nimi eikä merkinnän muista osista löydy sumean pitäjän kyliä, kylä valitaan lähteen
+    // koordinaattien (enintään 20 km), saman kylän toisen nimimuodon tai sen perusteella, että nimi on vain yhdellä
+    // kylällä (tai lähekkäisillä). Tulos jää tarkistettavaksi, ja sumean pitäjän voi valita painikkeella.
+    let sumeaKyla = null;
+    if (prim.tapa === 'sumea' && prim.ero === 1 && i === j && !T[j].ex && T[j].t) {
+      const kc = (NAME_F.get(fold(T[j].t)) || []).filter(r => r.x != null && !(prim.k >= 0 && r.pk.has(prim.k)));
+      const osK = osat.filter(o => o.cv.length && !o.alue);
+      const tukee = osK.length && haeKylat(osK, prim.rivit, prim.k >= 0 ? prim.k : null, vuosi, 2).length;
+      if (kc.length && !tukee) {
+        const e = haeKylat([Object.assign({}, T[j], { cv: muunnelmat(T[j]) })], kc, null, vuosi, 1);
+        const muut = T.filter((o, n) => n !== j && o.t && !o.alue && !o.ulkoAlue && !o.laaniKoodit).map(o => Object.assign({}, o, { cv: muunnelmat(o) })).filter(o => o.cv.length);
+        const tuki = muut.length && e.length ? haeKylat(muut, e.map(x => x.rivi), null, vuosi, 4) : [];   // "Munkeby" ~ Munkby
+        let valittu = null, peruste = null, ek = null;
+        if (paikka.lat != null && !paikka.koordOletus && e.length) {
+          const [E, N] = Koord.wgsToTm35(paikka.lat, paikka.lon);
+          const l = e.map(x => ({ x, d: Math.hypot(x.rivi.x - E, x.rivi.y - N) })).sort((a, b) => a.d - b.d)[0];
+          if (l.d <= SUMEA_RAJA) { valittu = l.x; peruste = 'koordinaatit'; ek = l.d; }
+        }
+        if (!valittu && tuki.length) { valittu = e.find(x => x.rivi === tuki[0].rivi); peruste = 'nimimuoto'; }
+        if (!valittu && e.length && e.every(x => dist(x.rivi, e[0].rivi) <= SUMEA_RAJA)) { valittu = e[0]; peruste = 'ainoa'; }
+        if (e.length) sumeaKyla = { e, valittu, peruste, ek, sumea: prim, osa: T[j], tuki: valittu ? tuki.filter(t => t.rivi === valittu.rivi) : [] };
+      }
+    }
+    if (sumeaKyla && sumeaKyla.valittu) { prim = kylanPitaja(sumeaKyla.valittu.rivi) || prim; res.pitaja = prim; }
+    const ehd = sumeaKyla && sumeaKyla.valittu ? sumeaKyla.e : haeKylat(osat.filter(o => o.cv.length), [...rivit], prim.k >= 0 ? prim.k : null, vuosi, 4);
     // kirkonkylä-merkintä ("kk", "Kirkonkylä") ilman muuta nimeä
     const kkOsa = osat.find(o => o.kk && !o.t) || (T[i].kk ? T[i] : null);
     // Kirkonkylä-merkintä on vahvempi tieto kuin talon nimi, joka sattuu olemaan myös kylän nimi ("Anttila, Kirkonkylä, Iitti")
@@ -1943,7 +2006,8 @@ function luo(RAW) {
     if (kkRivi) {
       valinta = { rivi: kkRivi, taso: 1, pisteet: 100, osa: kkOsa.raw, muoto: 'kirkonkylä', kirkonkyla: true };
       kkKilpailija = ehd.find(e => e.rivi !== kkRivi && e.taso <= 2) || null;
-    } else if (ehd.length) valinta = ehd[0];
+    } else if (sumeaKyla && sumeaKyla.valittu) valinta = sumeaKyla.valittu;
+    else if (ehd.length) valinta = ehd[0];
     // Pitäjän kanssa samanniminen osa ("Maisonvaara, Liperi, Liperi", "Hovi, Valkeala 2, Valkeala") on pitäjän kaimakylä
     // tai kirkonkylä. Muu osa voittaa sen vain tarkalla nimellä tai vanhalla kirjoitusasulla.
     let kaimaOsa = null, ohitettu = null;
@@ -1989,7 +2053,11 @@ function luo(RAW) {
     if (!valinta && ketju.length > 1 && !osat.length) {
       // "Kouvola, Valkeala": vasemmanpuoleinen pitäjänimi voi olla oikeanpuoleisen pitäjän kylä
       const last = ketju[ketju.length - 1].p;
-      const os = ketju.slice(0, -1).map(o => Object.assign({}, o, { cv: muunnelmat(o) }));
+      // Saman pitäjän nimi toisella kielellä ("Sipoo, Sibbo", "Mustasaari, Korsholm") ei ole kylä. Sama nimi uudelleen
+      // tai kylä- tai kartanomerkintä on pitäjän kaimakylä ("Kontiolahti 8, Kontiolahti", "Myrskylä gård, Myrskylä").
+      const lastO = ketju[ketju.length - 1];
+      const os = ketju.slice(0, -1).filter(o => !samaP(o.p, last) || fold(o.t) === fold(lastO.t) || /(kylä|by|gård)(?![a-zåäö])/i.test(o.raw))
+        .map(o => Object.assign({}, o, { cv: muunnelmat(o) }));
       const e2 = haeKylat(os, last.rivit, last.k >= 0 ? last.k : null, vuosi, 2);
       if (e2.length) { valinta = e2[0]; ketjuKyla = e2; res.pitaja = last; }
     }
@@ -2045,7 +2113,11 @@ function luo(RAW) {
     let kaukoSumea = null;
     if (valinta && valinta.taso === 4) {
       const d = etaisyysPitajasta(valinta.rivi, res.pitaja || prim);
-      if (d != null && d > SUMEA_RAJA) { kaukoSumea = valinta; valinta = null; }
+      if (d != null && d > SUMEA_RAJA) {
+        kaukoSumea = valinta; valinta = null;
+        // Kaukaisen sumean osuman sijaan lähialueen tarkka nimi ("Koivujärvi, Karttula, Kuopio msrk")
+        if (!lahi.length && osat.some(o => o.cv.length && !o.alue)) { lahi = lahialue(osat.filter(o => o.cv.length && !o.alue), prim, vuosi, 15000); if (lahi.length) valinta = lahi[0]; }
+      }
     }
     if (valinta) {
       const r = valinta.rivi;
@@ -2058,12 +2130,17 @@ function luo(RAW) {
       res.ehdokkaat = uniq.slice(0, 8);
       const toinen = uniq.find(e => e.rivi !== r);
       const epavarma = !ristiin && toinen && toinen.taso === valinta.taso && toinen.pisteet - valinta.pisteet < 10 && valinta.taso <= 2;
-      res.tila = valinta.taso <= 2 && !epavarma && !kkKilpailija && !kaanteinen && !ristiin && prim.tapa !== 'sumea' ? 'varma' : 'tarkista';
+      res.tila = valinta.taso <= 2 && !epavarma && !kkKilpailija && !kaanteinen && !ristiin && !sumeaKyla && prim.tapa !== 'sumea' ? 'varma' : 'tarkista';
       if (kkKilpailija || kaimaOsa) { res.ehdokkaat = [valinta, ...res.ehdokkaat.filter(e => e.rivi !== r)].slice(0, 8); }
       if (epavarma) res.tapa = 'useita ehdokkaita';
       else if (kaanteinen) res.tapa += ' (käänteinen järjestys)';
       res.muutOsat = (vaihto ? vaihto.osat.slice().reverse() : kaanteinen ? [...osat, ...kaanteinen.osat] : osat).filter(o => o.raw !== valinta.osa && !o.alue).map(o => o.raw);
       if (kaanteinen) res.kaanteinen = true;
+      if (sumeaKyla) {
+        const tk = new Set(sumeaKyla.tuki.map(t => t.osa));
+        res.muutOsat = T.filter(o => o !== sumeaKyla.osa && o.t && !o.alue && !o.ulkoAlue && !o.laaniKoodit && !tk.has(o.raw)).map(o => o.raw);
+        res.muuPitaja = sumeaKyla.sumea.nimi;
+      }
       if (ristiin) {
         const v = ristiin.valittu;
         res.muutOsat = T.filter(x => x !== v.osa && x !== ristiin.toinen.osa && x.t && !x.alue && !x.laaniKoodit).map(x => x.raw);   // kylä- ja pitäjäosat pois
@@ -2071,14 +2148,15 @@ function luo(RAW) {
         if (!res.ehdokkaat.some(e => e.rivi === ristiin.toinen.kyla)) res.ehdokkaat = [...res.ehdokkaat, { rivi: ristiin.toinen.kyla, taso: 1, pisteet: 0, osa: ristiin.toinen.osa.raw }].slice(0, 8);
       }
       const pit = res.pitaja.nimi;
-      res.selitys = `Pitäjä ${pit}${prim.tapa !== 'tarkka' ? ` (${prim.tapa})` : ''}. Kylä ${r.nimi}: ${valinta.kirkonkyla ? (kaimaOsa ? `osa "${kaimaOsa.raw}" → pitäjän kirkonkylä` : 'pitäjän kirkonkylä') : `osa "${valinta.osa}" → ${TAPA_TEKSTI[valinta.taso]}${valinta.taso === 4 ? ` (${sumeaKuvaus(valinta, res.pitaja)})` : ''}${valinta.nimimuoto && valinta.nimimuoto.t ? ` (${['nykyinen nimi', 'vanha kirjoitusasu', 'muu nimimuoto', 'rekisterikylä'][valinta.nimimuoto.t]} ${valinta.nimimuoto.s})` : ''}`}${valinta.etaisyys != null ? `, ${(valinta.etaisyys / 1000).toFixed(1).replace('.', ',')} km pitäjän kylistä` : ''}.` +
+      res.selitys = `Pitäjä ${pit}${prim.tapa !== 'tarkka' && !sumeaKyla ? ` (${prim.tapa})` : ''}. Kylä ${r.nimi}: ${valinta.kirkonkyla ? (kaimaOsa ? `osa "${kaimaOsa.raw}" → pitäjän kirkonkylä` : 'pitäjän kirkonkylä') : `osa "${valinta.osa}" → ${TAPA_TEKSTI[valinta.taso]}${valinta.taso === 4 ? ` (${sumeaKuvaus(valinta, res.pitaja)})` : ''}${valinta.nimimuoto && valinta.nimimuoto.t ? ` (${['nykyinen nimi', 'vanha kirjoitusasu', 'muu nimimuoto', 'rekisterikylä'][valinta.nimimuoto.t]} ${valinta.nimimuoto.s})` : ''}`}${valinta.etaisyys != null ? `, ${(valinta.etaisyys / 1000).toFixed(1).replace('.', ',')} km pitäjän kylistä` : ''}.` +
         (epavarma ? ` Myös ${toinen.rivi.nimi} sopii yhtä hyvin.` : '') + (kkKilpailija ? ` Merkinnän osa "${kkKilpailija.osa}" on myös kylän ${kkKilpailija.rivi.nimi} nimi.` : '') + (res.muutOsat.length ? ` Muut osat (talo tms.): ${res.muutOsat.join(', ')}.` : '') +
         (vaihto ? ` Merkinnän osia ei löytynyt pitäjän ${vaihto.vanha.nimi} kylistä, mutta osa "${valinta.osa}" on pitäjän ${pit} kylä, joten pitäjäksi tulkittiin ${pit}. Merkintä luettiin järjestyksessä pitäjä, kylä, talo, joten tarkista tulos.`
           : kaanteinen ? ' Kylä löytyi pitäjän jälkeen olevista osista, eli merkintä luettiin järjestyksessä pitäjä, kylä, talo. Tarkista tulos.' : '') +
         (ristiin ? ` Merkinnän voi lukea kahdella tavalla: kylä ${ristiin.valittu.kyla.nimi} pitäjässä ${ristiin.valittu.pitaja.nimi} tai kylä ${ristiin.toinen.kyla.nimi} pitäjässä ${ristiin.toinen.pitaja.nimi} (${kmT(dist(ristiin.valittu.kyla, ristiin.toinen.kyla))} toisistaan). ` +
           (ristiin.peruste === 'alue' ? `Valittiin ${ristiin.valittu.pitaja.nimi}, koska merkinnässä on ${ristiin.alue}.` : ristiin.peruste === 'talo' ? `Valittiin järjestys pitäjä, kylä, talo, koska pitäjän jälkeen on talon nimi.` : 'Valittiin tavallinen järjestys kylä, pitäjä.') +
           ' Toisen tulkinnan voi valita painikkeella.' : '') +
-        (kaimaOsa && ohitettu ? ` Osa "${ohitettu.osa}" muistuttaa kylää ${ohitettu.rivi.nimi} (${TAPA_TEKSTI[ohitettu.taso]}${ohitettu.taso === 4 ? ', ' + sumeaKuvaus(ohitettu, res.pitaja) : ''}), mutta pitäjän kanssa samanniminen osa "${kaimaOsa.raw}" tulkittiin kyläksi.` : '');
+        (kaimaOsa && ohitettu ? ` Osa "${ohitettu.osa}" muistuttaa kylää ${ohitettu.rivi.nimi} (${TAPA_TEKSTI[ohitettu.taso]}${ohitettu.taso === 4 ? ', ' + sumeaKuvaus(ohitettu, res.pitaja) : ''}), mutta pitäjän kanssa samanniminen osa "${kaimaOsa.raw}" tulkittiin kyläksi.` : '') +
+        (sumeaKyla ? sumeaKylaTeksti(sumeaKyla, r) : '');
       if (r.x != null) res.sijainti = { lat: r.lat, lon: r.lon, tyyppi: 'kyla' };
       else {
         const ps = pitajanSijainti(res.pitaja);
@@ -2092,8 +2170,8 @@ function luo(RAW) {
       if (ps) res.sijainti = { lat: ps.lat, lon: ps.lon, tyyppi: 'pitaja' };
       res.muutOsat = osat.filter(o => !o.alue).map(o => o.raw);
       res.ehdokkaat = haeKylat(osat.filter(o => o.cv.length), [...rivit], prim.k >= 0 ? prim.k : null, vuosi, 4).slice(0, 5);
-      res.selitys = `Pitäjä ${prim.nimi}${prim.tapa !== 'tarkka' ? ` (${prim.tapa})` : ''}. ` + (res.muutOsat.length ? `Osia ${res.muutOsat.map(s => `"${s}"`).join(', ')} ei löytynyt pitäjän maakirjakylistä (talo, torppa tai puuttuva kylä).` : 'Merkinnässä ei ole kylää.') +
-        (ps ? ` Sijoitettu ${ps.tapa === 'kaupunki' ? 'kaupungin keskustaan' : ps.tapa === 'kirkonkylä' ? `pitäjän kirkonkylään (${ps.kyla.nimi})` : 'pitäjän kylien keskipisteeseen'}.` : ' Pitäjälle ei löytynyt sijaintia.');
+      const sijTeksti = ps ? ` Sijoitettu ${ps.tapa === 'kaupunki' ? 'kaupungin keskustaan' : ps.tapa === 'kirkonkylä' ? `pitäjän kirkonkylään (${ps.kyla.nimi})` : 'pitäjän kylien keskipisteeseen'}.` : ' Pitäjälle ei löytynyt sijaintia.';
+      res.selitys = `Pitäjä ${prim.nimi}${prim.tapa !== 'tarkka' ? ` (${prim.tapa})` : ''}. ` + (res.muutOsat.length ? `Osia ${res.muutOsat.map(s => `"${s}"`).join(', ')} ei löytynyt pitäjän maakirjakylistä (talo, torppa tai puuttuva kylä).` : 'Merkinnässä ei ole kylää.') + sijTeksti;
       if (!ps) res.tila = 'ei';
       const rk = prim.k >= 0 && !osat.length && T.filter(x => x.p && !x.alue).every(x => x.p.k === prim.k) ? RISTI_KAUKO.get(prim.k) : null;
       if (rk && ps) {
@@ -2106,6 +2184,25 @@ function luo(RAW) {
         res.ehdokkaat = [kaukoSumea, ...res.ehdokkaat.filter(e => e.rivi !== kaukoSumea.rivi)].slice(0, 5);
         res.selitys += ` Osa "${kaukoSumea.osa}" muistuttaa kylää ${kaukoSumea.rivi.nimi} (${sumeaKuvaus(kaukoSumea, prim)}), mutta kylä on yli ${SUMEA_RAJA / 1000} km päässä, joten paikka sijoitettiin ${ps.tapa === 'kaupunki' ? 'kaupungin keskustaan' : 'kirkonkylään'}. Jos ${kaukoSumea.rivi.nimi} on oikea, valitse se ehdokkaista.`;
       }
+      if (sumeaKyla && ps) {
+        const kyl = [...new Map(sumeaKyla.e.map(x => [x.rivi, x])).values()];
+        res.tila = 'tarkista';
+        res.ehdokkaat = [...kyl, ...res.ehdokkaat.filter(x => !kyl.some(y => y.rivi === x.rivi))].slice(0, 8);
+        const pn = [...new Set(kyl.map(x => pitajaNimi(x.rivi)))];
+        sumeaKyla.teksti = ` "${sumeaKyla.osa.raw}" on myös kylän nimi ${pn.length > 1 ? 'pitäjissä' : 'pitäjässä'} ${pn.slice(0, 4).join(', ')}${pn.length > 4 ? ' ym.' : '.'} Jos tarkoitettu on kylä, valitse se ehdokkaista.`;
+      }
+      let koordSumea = false;
+      if (prim.tapa === 'sumea' && ps && paikka.lat != null && paikka.koordVara && !paikka.koordOletus) {
+        // Varakoordinaatit (CSV) kaukana sumeasti tunnistetusta pitäjästä: koordinaatit ovat todennäköisempi sijainti
+        const [E, N] = Koord.wgsToTm35(paikka.lat, paikka.lon), [E2, N2] = Koord.wgsToTm35(ps.lat, ps.lon);
+        const d = Math.hypot(E - E2, N - N2);
+        if (d > SUMEA_RAJA) {
+          res.tila = 'tarkista'; res.sijainti = { lat: paikka.lat, lon: paikka.lon, tyyppi: 'oma' }; res.tapa = 'lähteen koordinaatit'; res.muuPitaja = prim.nimi;
+          res.selitys = res.selitys.replace(sijTeksti, '') + ` Pitäjän nimi on tunnistettu vain sumeasti, ja lähteen koordinaatit ovat ${kmT(d)} päässä pitäjästä ${prim.nimi}, joten paikka sijoitettiin lähteen koordinaatteihin.` + (sumeaKyla && sumeaKyla.teksti ? sumeaKyla.teksti : '') + ` Jos tarkoitettu on pitäjä ${prim.nimi}, valitse se painikkeella.`;
+          koordSumea = true;
+        }
+      }
+      if (sumeaKyla && sumeaKyla.teksti && !koordSumea) res.selitys += ' Pitäjän nimi on tunnistettu vain sumeasti, ja' + sumeaKyla.teksti;
       const km = kaimat(prim);
       if (km && ps) {
         res.tila = 'tarkista'; res.kaimat = km;

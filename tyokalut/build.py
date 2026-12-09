@@ -45,7 +45,7 @@ LIBDIR = os.path.join(HERE, "lib")
 CSV_CANDIDATES = [os.path.join(ROOT, "aineisto", "Suomen_kylat_v1.csv"),
                   os.path.join(ROOT, "versio1.1", "Suomen_kylat_v1.csv")]
 DEFAULT_CSV = next((p for p in CSV_CANDIDATES if os.path.exists(p)), CSV_CANDIDATES[0])
-VERSION = "0.7.3"
+VERSION = "0.7.4"
 
 VCOLS = ["v1550", "v1600", "v1650", "v1700", "v1750", "v1800",
          "v1850", "v1900", "v1950", "v2000", "v2023"]
