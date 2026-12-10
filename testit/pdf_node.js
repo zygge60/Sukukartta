@@ -5,8 +5,11 @@ const fs = require('fs');
 const path = require('path');
 async function pdfSivut(tiedosto) {
   const base = process.env.PDFJS_DIST || 'pdfjs-dist';
-  const mod = base.startsWith('/') ? path.join(base, 'legacy/build/pdf.mjs') : base + '/legacy/build/pdf.mjs';
-  const pdfjs = await import(mod.startsWith('/') ? 'file://' + mod : mod);
+  const abs = path.isAbsolute(base);      // PDFJS_DIST voi olla paketin polku (myös Windowsissa) tai paketin nimi
+  const mod = abs ? require('url').pathToFileURL(path.join(base, 'legacy/build/pdf.mjs')).href : base + '/legacy/build/pdf.mjs';
+  let pdfjs;
+  try { pdfjs = await import(mod); }
+  catch (e) { throw new Error('PDF-tiedostojen lukuun Node.js:ssä tarvitaan pdfjs-dist: aja  npm install pdfjs-dist  tai aseta ympäristömuuttuja PDFJS_DIST osoittamaan pakettiin. Selaimessa PDF luetaan ohjelmaan upotetulla kirjastolla. (' + e.message.split('\n')[0] + ')'); }
   const doc = await pdfjs.getDocument({ data: new Uint8Array(fs.readFileSync(tiedosto)), isEvalSupported: false, verbosity: 0 }).promise;
   let otsikko = '';
   try { const md = await doc.getMetadata(); otsikko = (md.info && md.info.Title) || ''; } catch (e) {}

@@ -1,0 +1,100 @@
+# Luovutetun Karjalan kylien kunta ja kirjoitusasu maarekisterin mukaan (Sukukartta)
+#
+# Täydentää kyläaineistoa (Suomen kylät 1540–1940) niillä luovutetun alueen kylillä, joilla aineiston pitäjätieto tai nimen
+# kirjoitusasu poikkeaa maarekisteristä. Rakennusskripti (build.py)
+#   - lisää maarekisterin kirjoitusasun kylän rinnakkaisnimeksi, jos se puuttuu aineistosta (sarake 4)
+#   - lisää kunnan kylän pitäjäksi, jos sarakkeessa 5 on K (aineistossa kylä on toisen pitäjän alla; kunta lisätään ajankohtaan 1950)
+#     tai P (aineistossa kylällä ei ole pitäjää lainkaan; kunta lisätään ajankohtiin 1850–1950).
+# 1900-luvulla perustetut kunnat (Vuoksela, Harlu, Vahviala …) ovat tiedostossa kunnat_1939.tsv.
+#
+# Muoto: kunta <TAB> kylän tunniste kyläaineistossa <TAB> kylän nimi kyläaineistossa <TAB> nimi maarekisterissä <TAB> K, P tai tyhjä
+# Rakennusskripti käyttää tunnistetta ja tarkistaa, että aineiston nimi täsmää.
+#
+# Lähde: Kansallisarkisto, Viipurin läänin maanmittauskonttorin maanmittausarkisto, Maarekisterit (148 nidettä),
+# https://digihakemisto.net/aineisto/773557464. Kylät on luettu niteiden sisällysluetteloista 10.12.2026 (aineisto/
+# Viipurin_laanin_maarekisterit_kylat.tsv). Mukana ovat vain kylät, jotka yhdistyvät kyläaineistoon yksiselitteisesti.
+Hiitola	18247	Pohjiinkylä	Pohji	
+Hiitola	18271	Veijala	Veijola	
+Johannes	23923	Kivitokee	Kivitoke	
+Johannes	16179	Kolmikesälä	Kolmkesälä	
+Kivennapa	19571	Siiranmäki	Siiramäki	
+Kivennapa	19583	Ylentelä	Yläntelä	
+Koiviston maalaiskunta	16273	Ingertilä	Ingerttilä	
+Korpiselkä	18779	Hoilola	Hoilola	P
+Korpiselkä	19642	Karali	Karali	P
+Korpiselkä	18804	Saarivaara	Saarivaara	P
+Korpiselkä	18805	Saaroinen	Saaroinen	P
+Kurkijoki	19917	Oksentiinmäki	Oksentinmäki	
+Kurkijoki	18248	Pohjiinkylä 2	Pohji	
+Kurkijoki	19924	Savii	Savi	
+Kurkijoki	19931	Titto	Tito	
+Käkisalmen maalaiskunta	19976	Kapeasalmi	Kapiasalmi	
+Muolaa	20754	Ala-Kuusaa	Alakuusa	
+Muolaa	20763	Hotokka	Hotakka	
+Muolaa	20781	Kyyrölä	Kyyrölä	K
+Muolaa	20787	Leipäsuo	Leipäsuo	P
+Muolaa	16650	Vesikkala	Vesikkola	
+Pyhäjärvi Vpl.	22550	Larjava	Larjova	
+Pyhäjärvi Vpl.	21940	Suhapaarina	Suhopaarina	
+Rautu	22123	Kuusenkanta	Kuusenkanto	
+Rautu	22131	Miitronmäki	Miitromäki	
+Rautu	22138	Pienporkku	Pienporku	
+Rautu	22145	Räiskälä	Räiskölä	
+Rautu	22152	Suurporkku	Suurporku	
+Ruskeala	19474	Haapavaara	Haapavaara	P
+Ruskeala	22399	Rajakylä	Rajakylä	P
+Ruskeala	22404	Uusi-Matkaselkä	Uusi-Matkaselkä	P
+Räisälä	22428	Härskiänsaari	Härskeensaari	
+Räisälä	22443	Köninginmäki	Kööninginmäki	
+Räisälä	22483	Tiittala	Tiittola	
+Salmi	22617	Ala-Uuksu	Alauuksu	P
+Salmi	22618	Hanhiselkä	Hanhiselkä	P
+Salmi	22619	Hiiva	Hiiva	P
+Salmi	22626	Kovero	Kovero	P
+Salmi	22632	Mäkipää	Mäkipää	P
+Salmi	22633	Oritselkä	Oritselkä	P
+Salmi	22634	Orusjärvi	Orusjärvi	P
+Salmi	22635	Palojärvi	Palojärvi	P
+Salmi	22637	Peltoinen	Peltoinen	P
+Salmi	22638	Perämaa	Perämaa	P
+Salmi	22639	Rajaselkä	Rajaselkä	P
+Salmi	22640	Räimälä	Räimälä	P
+Salmi	22643	Tiiala	Tiiala	P
+Salmi	22644	Tulema	Tulemajoki	P
+Salmi	22646	Uuksalonpää	Uuksalonpää	P
+Salmi	22647	Uusikylä	Uusikylä	P
+Salmi	22649	Varpaselkä	Varpaselkä	P
+Salmi	22650	Virtelä	Virtelä	P
+Salmi	22651	Ylä-Uuksu	Yläuuksu	P
+Soanlahti	22378	Harsuvaara	Harsunvaara	
+Soanlahti	22387	Koirivaara	Koirvaara	
+Suistamo	23031	Ahvenlampi	Ahvenlampi	P
+Suistamo	23033	Haapaselkä	Haapaselkä	P
+Suistamo	23034	Hutjakka	Hutjakka	P
+Suistamo	23035	Ihatsu	Ihatsu	P
+Suistamo	23038	Kontuvaara	Kontuvaara	P
+Suistamo	23039	Laitioinen	Laitioinen	P
+Suistamo	23042	Muuanto	Muuanto	P
+Suistamo	23043	Petäjäselkä	Petäjäselkä	P
+Suistamo	23045	Pyörittäjä	Pyörittäjä	P
+Suistamo	23048	Suistamo	Suistamo	P
+Suistamo	23050	Teronvaara	Teronvaara	P
+Suistamo	23052	Uuksu	Uuksu	P
+Suistamo	23053	Uuksujärvi	Uuksujärvenkylä	P
+Suojärvi	23084	Hantshakanniemi	Hantschakanniemi	
+Suojärvi	23087	Helylänniemi	Helylänniemi	P
+Säkkijärvi	23193	Siissala	Siissalo	
+Säkkijärvi	23196	Tuppuransaari	Tuppuransaari	P
+Uukuniemi	23603	Härkälä	Härkölä	
+Uukuniemi	23610	Mensuvaara	Mensunvaara	
+Uusikirkko Vpl.	23667	Iivattala	Iivattala	P
+Uusikirkko Vpl.	23717	Uskila	Uskela	
+Uusikirkko Vpl.	23722	Vohnola	Vohnala	
+Valkjärvi	16665	Hampaala	Hampala	
+Valkjärvi	20766	Kahkaala	Kahkala	
+Valkjärvi	20789	Lemmettylä	Lemettylä	
+Valkjärvi	20795	Naumala	Naumola	
+Viipurin maalaiskunta	16246	Barkkari	Barkari	
+Viipurin maalaiskunta	16240	Hotakkala	Hatakkala	
+Viipurin maalaiskunta	23900	Ignatala	Ignattala	
+Viipurin maalaiskunta	16261	Nuoraa	Nuora	

@@ -1,0 +1,162 @@
+# Luovutetun alueen kunnat, jotka perustettiin 1900-luvulla (Sukukartta)
+#
+# Kyläaineistossa (Suomen kylät 1540–1940) kylän pitäjä on annettu ajankohdille 1900 ja 1950. Näiden välissä perustetut
+# ja vuonna 1944 luovutetut kunnat puuttuvat aineistosta, joten ne luetellaan tässä. Rakennusskripti (build.py) lisää
+# kunnan kylälle yhdeksi pitäjäksi ajankohtaan 1950 (tapahtumat noin vuodesta 1925 alkaen); kylän emäpitäjä säilyy.
+#
+# Muoto: kunta <TAB> kylän tunniste kyläaineistossa <TAB> kylän nimi kyläaineistossa <TAB> pitäjä vuonna 1900 <TAB> nimi maarekisterissä
+# Kylän nimi ja pitäjä ovat vain luettavuutta varten; rakennusskripti käyttää tunnistetta ja tarkistaa, että nimi täsmää.
+#
+# Lähde: Kansallisarkisto, Viipurin läänin maanmittauskonttorin maanmittausarkisto, Maarekisterit (kunnittain). Maarekisteri
+# on kunnan virallinen kylä- ja taloluettelo ennen alueen luovutusta. Kunkin kunnan rekisterikylät on luettu niteiden
+# sisällysluetteloista rekisterin kuvista 10.12.2026 (aineisto/Viipurin_laanin_maarekisterit_niteet.tsv). Terijoen niteissä
+# ei ole sisällysluetteloa, joten Terijoen kylät ovat Digihakemiston (digihakemisto.net) nidekuvausten mukaiset. Kylät on
+# yhdistetty kyläaineistoon nimen ja sijainnin perusteella. Viides sarake (nimi maarekisterissä) lisätään kylän
+# rinnakkaisnimeksi. Rekisterikylä, jota ei ole kyläaineistossa, on mainittu kunnan kohdalla kommenttina.
+# Taulukkoa voi täydentää; muutokset tulevat ohjelmaan, kun build.py ajetaan uudelleen.
+
+# --- Vuoksela ---
+# Lähde: 143–144 Maarekisteri, Vuoksela I–II (https://digihakemisto.net/aineisto/775638297).
+# Sisällysluettelot on luettu myös rekisterin kuvista (niteet I ja II, 1943). Kyläaineiston Vuokselan kylä (Muolaa,
+# tunniste 16636) ei ole Vuokselan kunnan rekisterikylä.
+Vuoksela	20776	Kuninkaanristi	Sakkola	Kuninkaanristi
+Vuoksela	22560	Noisniemi	Sakkola	Noisniemi
+Vuoksela	20815	Päiväkivi	Valkjärvi	Päiväkivi
+Vuoksela	23765	Räihäranta	Valkjärvi	Räihäranta
+Vuoksela	16640	Uusikylä	Muolaa	Uusikylä
+# --- Vuoksenranta ---
+# Lähde: 145–146 Maarekisteri, Vuoksenranta I–II (https://digihakemisto.net/aineisto/775679179).
+# Oravakytö on kyläaineistossa nimellä Oravankytö.
+Vuoksenranta	16501	Karkeala	Antrea	Karkiala
+Vuoksenranta	16647	Kaskiselkä	Antrea	Kaskiselkä
+Vuoksenranta	16581	Korpilahti	Antrea	Korpilahti
+Vuoksenranta	17858	Kuivaniemi	Antrea	Kuivaniemi
+Vuoksenranta	17864	Parsikanmaa	Antrea	Parsikanmaa
+Vuoksenranta	17866	Pöyryniemi	Antrea	Pöyryniemi
+Vuoksenranta	16580	Sintola	Antrea	Sintola
+Vuoksenranta	19016	Taljala	Antrea	Taljala
+Vuoksenranta	19026	Virkinniemi	Antrea	Virkinniemi
+Vuoksenranta	17862	Oravankytö	Antrea	Oravakytö
+# --- Äyräpää ---
+# Lähde: 147–148 Maarekisteri, Äyräpää I–II (https://digihakemisto.net/aineisto/775693984).
+Äyräpää	16614	Kaukila	Muolaa	Kaukila
+Äyräpää	16615	Mälkölä	Muolaa	Mälkölä
+Äyräpää	20804	Paakkola	Muolaa	Paakkola
+Äyräpää	16612	Pölläkkälä	Muolaa	Pölläkkälä
+Äyräpää	20818	Rahkola	Muolaa	Rahkola
+Äyräpää	16613	Vuosalmi	Muolaa	Vuosalmi
+# --- Kanneljärvi ---
+# Lähde: 29–32 Maarekisteri, Kanneljärvi I, I A, II, III (https://digihakemisto.net/aineisto/773952861).
+Kanneljärvi	16698	Harjukylä	Uusikirkko Vpl.	Harju
+Kanneljärvi	16687	Hämeenkylä	Uusikirkko Vpl.	Hämeenkylä
+Kanneljärvi	16685	Hötsölä	Uusikirkko Vpl.	Hötsölä
+Kanneljärvi	16684	Jokela	Uusikirkko Vpl.	Jokela
+Kanneljärvi	23673	Kanneljärvi	Uusikirkko Vpl.	Kanneljärvi
+Kanneljärvi	16699	Liikola	Uusikirkko Vpl.	Liikola
+Kanneljärvi	16700	Kuuterselkä	Uusikirkko Vpl.	Kuuterselkä
+Kanneljärvi	16689	Sykiälä	Uusikirkko Vpl.	Sykiälä
+# --- Lumivaara ---
+# Lähde: 63–65 Maarekisteri, Lumivaara I–III (https://digihakemisto.net/aineisto/774436063).
+Lumivaara	18730	Harvio	Jaakkima	Harvio
+Lumivaara	18731	Huhtervu	Jaakkima	Huhtervu
+Lumivaara	18733	Ihala	Jaakkima	Ihalanoja
+Lumivaara	18737	Kalksalo	Jaakkima	Kalksalo
+Lumivaara	18738	Kesvalahti	Jaakkima	Kesvalahti
+Lumivaara	18742	Kostamojärvi	Jaakkima	Kostamojärvi
+Lumivaara	18743	Kuhkaa	Jaakkima	Kuhkaa
+Lumivaara	18744	Kumola	Jaakkima	Kumola
+Lumivaara	18755	Oinaanvaara	Jaakkima	Oinaanvaara
+Lumivaara	18765	Tervajärvi	Jaakkima	Tervajärvi
+# --- Vahviala ---
+# Lähde: 126–127 Maarekisteri, Vahviala I–II (https://digihakemisto.net/aineisto/775403127).
+# Hiivaniemi, Häsälä ja Loukola jäivät osittain Suomen puolelle (maarekisterin merkintä: siirretään Lappeen ja Ylämaan kuntiin 1.1.1946).
+Vahviala	16143	Hanhijoki	Viipurin maalaiskunta	Hanhijoki
+Vahviala	23895	Houniala	Viipurin maalaiskunta	Houniala
+Vahviala	23921	Kintere	Viipurin maalaiskunta	Kinteri
+Vahviala	16153	Löytömäki	Viipurin maalaiskunta	Löytömäki
+Vahviala	16259	Nurmi	Viipurin maalaiskunta	Nurmi
+Vahviala	23190	Rakkola	Säkkijärvi	Rakkola
+Vahviala	23973	Rakkolanjoki	Viipurin maalaiskunta	Rakkolanjoki
+Vahviala	16151	Tervajoki	Viipurin maalaiskunta	Tervajoki
+Vahviala	16103	Tervajärvi	Viipurin maalaiskunta	Tervajärvi
+Vahviala	16146	Vahviala	Viipurin maalaiskunta	Vahviala
+Vahviala	23197	Vanhakylä	Viipurin maalaiskunta	Vanhakylä
+Vahviala	23893	Hiivaniemi	Viipurin maalaiskunta	Hiivaniemi
+Vahviala	16137	Häsälä	Säkkijärvi	Häsälä
+Vahviala	23946	Loukola	Viipurin maalaiskunta	Loukola
+Vahviala	23908	Järvenpää	Viipurin maalaiskunta	Järvenpää
+# --- Harlu ---
+# Lähde: 5–6 Maarekisteri, Harlu I–II (https://digihakemisto.net/aineisto/773602482).
+# Useimmat Harlun rekisterikylät ovat kyläaineistossa Sortavalan maalaiskunnan kyliä, ja osa on kaukana Harlun kylästä
+# (esim. Riekkala 17 km). Maarekisterissä kylällä voi olla Harlun puolella vain osa taloista, joten kylän piste voi olla
+# Harlun kunnan ulkopuolella.
+# Ei kyläaineistossa: Airinniemi.
+Harlu	22931	Harlu	Sortavalan maalaiskunta	Harlu
+Harlu	22933	Heinäjoki	Sortavalan maalaiskunta	Heinjoki
+Harlu	22934	Helylä	Sortavalan maalaiskunta	Helylä
+Harlu	22937	Honkakylä	Sortavalan maalaiskunta	Honkakylä
+Harlu	18640	Häyskynvaara	Impilahti	Häyskynvaara
+Harlu	22943	Joensuu	Sortavalan maalaiskunta	Joensuu
+Harlu	22947	Kannas	Sortavalan maalaiskunta	Kannas
+Harlu	22385	Kirkkolahti	Ruskeala	Kirkkolahti
+Harlu	22389	Kontiolahti	Ruskeala	Kontiolahti
+Harlu	22957	Lahdenkylä	Sortavalan maalaiskunta	Lahdenkylä
+Harlu	22964	Läskelä	Sortavalan maalaiskunta	Läskelä
+Harlu	22968	Mäkisalo	Sortavalan maalaiskunta	Mäkisalo
+Harlu	22969	Möntsölä	Sortavalan maalaiskunta	Möntsölä
+Harlu	18659	Niinisyrjä	Soanlahti	Niinisyrjä
+Harlu	22971	Nukuttalahti	Sortavalan maalaiskunta	Nukuttalahti
+Harlu	22976	Orjatlahti	Sortavalan maalaiskunta	Orjatlahti
+Harlu	22979	Paussu	Sortavalan maalaiskunta	Paussu
+Harlu	22980	Pellotsalo	Sortavalan maalaiskunta	Pellotsalo
+Harlu	22397	Pirttipohja	Ruskeala	Pirttipohja
+Harlu	22984	Pohjus	Sortavalan maalaiskunta	Pohjus
+Harlu	22986	Purovaara	Sortavalan maalaiskunta	Puronvaara
+Harlu	22988	Putsinlahti	Sortavalan maalaiskunta	Putsinlahti
+Harlu	22992	Riekkala	Sortavalan maalaiskunta	Riekkala
+Harlu	22999	Suikasenlahti	Sortavalan maalaiskunta	Suikkasenlahti
+Harlu	23001	Suuri Tulola	Sortavalan maalaiskunta	Suurtulola
+Harlu	23003	Telkinniemi	Sortavalan maalaiskunta	Telkinniemi
+Harlu	23004	Tenjärvi	Sortavalan maalaiskunta	Tenjärvi
+Harlu	23007	Tukianmäki	Sortavalan maalaiskunta	Tukianmäki
+Harlu	23011	Uijalanranta	Sortavalan maalaiskunta	Uijalanranta
+Harlu	23016	Vehkalahti	Sortavalan maalaiskunta	Vehkalahti
+# --- Terijoki ---
+# Lähde: 113–120 Maarekisteri, Terijoki (https://digihakemisto.net/aineisto/775224030).
+Terijoki	19538	Haapala	Kivennapa	Haapala
+Terijoki	19552	Kuokkala	Kivennapa	Kuokkala
+Terijoki	19561	Puhtula	Kivennapa	Puhtula
+Terijoki	16704	Terijoki	Kivennapa	Terijoki
+# --- Metsäpirtti ---
+# Lähde: 66–67 Maarekisteri, Metsäpirtti I–II (https://digihakemisto.net/aineisto/774465044).
+# Paloniemi on kyläaineistossa ilman koordinaatteja.
+Metsäpirtti	22521	Arkuntanhua	Sakkola	Arkuntanhua
+Metsäpirtti	22524	Haapasaari	Sakkola	Haapsaari
+Metsäpirtti	22527	Hatakkala	Sakkola	Hatakkala
+Metsäpirtti	22530	Joentaka	Sakkola	Joentaka
+Metsäpirtti	22542	Korholanjaama	Sakkola	Korholanjaama
+Metsäpirtti	22543	Kosela	Sakkola	Kosela
+Metsäpirtti	22546	Koukunniemi	Sakkola	Koukunniemi
+Metsäpirtti	22548	Lapanainen	Sakkola	Lapanainen
+Metsäpirtti	22553	Malakki	Sakkola	Malakki
+Metsäpirtti	22554	Martinkorhola	Sakkola	Martinkorhola
+Metsäpirtti	22555	Metsäpirtti	Sakkola	Metsäpirtti
+Metsäpirtti	22559	Neusaari	Sakkola	Neusaari
+Metsäpirtti	22566	Raaju	Sakkola	Raaju
+Metsäpirtti	22571	Saaroinen	Sakkola	Saaroinen
+Metsäpirtti	22574	Sunikkala	Sakkola	Sunikkala
+Metsäpirtti	22576	Taipale	Sakkola	Taipale
+Metsäpirtti	22578	Terenttilä	Sakkola	Terenttilä
+Metsäpirtti	22582	Vanhajaama	Sakkola	Vanhajaama
+Metsäpirtti	22584	Viisjoki	Sakkola	Viisjoki
+Metsäpirtti	22562	Paloniemi	Sakkola	Paloniemi
+# --- Lahdenpohja ---
+# Lähde: 62 Maarekisteri, Lahdenpohjan kauppala (https://digihakemisto.net/aineisto/774427491).
+Lahdenpohja	18745	Kurenranta	Jaakkima	Kurenranta
+Lahdenpohja	18747	Lahdenpohja	Jaakkima	Lahdenpohja
+# --- Seiskari ---
+# Lähde: 93 Maarekisteri, Seiskari-Lavansaari, Suursaari-Tytärsaari (https://digihakemisto.net/aineisto/774899873).
+Seiskari	16279	Seiskari	Koiviston maalaiskunta	Seiskari
+# --- Lavansaari ---
+# Lähde: 93 Maarekisteri, Seiskari-Lavansaari, Suursaari-Tytärsaari (https://digihakemisto.net/aineisto/774899873).
+Lavansaari	16280	Lavansaari	Koiviston maalaiskunta	Lavansaari

@@ -12,6 +12,7 @@ const { fold } = SK;
 
 const args = process.argv.slice(2);
 const [fa, fb] = args.filter(a => !a.startsWith('--'));
+if (!fa || !fb) { console.error('Käyttö: node testit/vertaa.js A B [--elavat] [--tarkat]\nA ja B ovat saman suvun tiedostoja (GEDCOM, Genin raportti PDF- tai tekstimuodossa). Testi ei sisällä aineistoa.'); process.exit(2); }
 const ELAVAT = args.includes('--elavat'), TARKAT = args.includes('--tarkat');
 const MAX = TARKAT ? 1e9 : 15;
 

@@ -579,6 +579,8 @@ const ALKU_PUOLISO = /^\s*[└├]?\s*\+(-?)\s*(\S.*)$/;
 const OTSIKKO_RE = /^(Ancestors of|Descendants of|Exported from|Henkilön .*(esivanhemp|jälkeläi)|Esivanhemmat|Jälkeläiset|Ascendants|Vorfahren|Nachkommen|Förfäder|Ättlingar)/i;
 const GENI_MERKIT = { s: 'synt', b: 'synt', k: 'kuol', d: 'kuol', h: 'haud', bur: 'haud', haud: 'haud', bapt: 'kaste', kast: 'kaste', m: 'vihk', v: 'vihk' };
 
+// Jatkorivin liittäminen: rivin lopussa katkennut yhdysnimi ("Suur-" + "Hirvi") liitetään ilman välilyöntiä.
+function liitaRivi(a, b) { return /[A-Za-zÅÄÖåäö]-$/.test(a) && /^[A-ZÅÄÖ]/.test(b) ? a + b : a + ' ' + b; }
 function onkoGeniTeksti(t) {
   const rivit = t.split(/\r\n|\r|\n/).slice(0, 400);
   let n = 0;
@@ -596,7 +598,7 @@ function geniMerkinnatTekstista(teksti) {
     let m;
     if ((m = ALKU_HENKILO.exec(r)) && !JATKO_RE.test(r)) out.push({ laji: 'h', sp: +m[1], x: null, teksti: m[2] });
     else if (/^\s*[└├+]/.test(r) && (m = ALKU_PUOLISO.exec(r))) out.push({ laji: 'p', ex: !!m[1], x: null, teksti: m[2] });
-    else if (out.length) out[out.length - 1].teksti += ' ' + t;
+    else if (out.length) out[out.length - 1].teksti = liitaRivi(out[out.length - 1].teksti, t);
   }
   return { merkinnat: out, otsikko, pdf: false };
 }
@@ -637,7 +639,7 @@ function geniMerkinnatPdf(sivut, metaOtsikko) {
         let m;
         if (alku && (m = ALKU_HENKILO.exec(t)) && !JATKO_RE.test(t)) out.push({ laji: 'h', sp: +m[1], x: first.x, teksti: m[2], sivu: si + 1 });
         else if (alku && /^[└├+]/.test(t) && (m = ALKU_PUOLISO.exec(t))) out.push({ laji: 'p', ex: !!m[1], x: first.x, teksti: m[2], sivu: si + 1 });
-        else if (out.length) out[out.length - 1].teksti += ' ' + t;
+        else if (out.length) out[out.length - 1].teksti = liitaRivi(out[out.length - 1].teksti, t);
       }
     });
     return { merkinnat: out, otsikko: metaOtsikko || otsikko, pdf: true };
@@ -993,7 +995,7 @@ function jasennaCsv(teksti) {
       const nimi = nimiRivilta(r), ty = csvTyyppi(arvo(r, iTy));
       if (!nimi) continue;
       const nimet = ['vihk', 'kuul', 'kihl', 'ero'].includes(ty.tyyppi) && / ja | and | & /.test(nimi) ? nimi.split(/ ja | and | & /).map(x => x.trim()).filter(Boolean) : [nimi];
-      if (nimet.some(yksityinen)) { yksityisia++; continue; }
+      if (iId < 0 && nimet.some(yksityinen)) { yksityisia++; continue; }
       const synt = ty.tyyppi === 'synt' || ty.tyyppi === 'kaste';
       // Usean henkilön rivillä ("A ja B") tunnisteetkin ovat muodossa "x ja y" (Sukukartan oma CSV)
       const tunn = iId >= 0 ? String(arvo(r, iId) || '').split(/ ja | and | & /).map(x => x.trim()) : [];
@@ -1048,9 +1050,10 @@ function jasennaTiedosto(nimi, bytes) {
 }
 
 /* ---------------- Elävät henkilöt ---------------- */
-// Henkilö katsotaan eläväksi, jos hänellä ei ole kuolin- tai hautaustietoa ja hän on syntynyt alle 100 vuotta sitten
-// tai syntymävuotta ei voi päätellä edes sukulaisista. Elävät ja heitä koskevat tapahtumat jätetään kokonaan pois.
-function poistaElavat(L, nyt) {
+// Henkilö arvioidaan eläväksi, jos hänellä ei ole kuolin- tai hautaustietoa ja hän on syntynyt alle 100 vuotta sitten
+// tai syntymävuotta ei voi päätellä edes sukulaisista. elavat() vain laskee joukon (käyttöliittymä näyttää elävät
+// oletuksena ja piilottaa ne valinnalla); poistaElavat() poistaa elävät ja heitä koskevat tapahtumat aineistosta.
+function laskeElavat(L, nyt) {
   nyt = nyt || new Date().getFullYear();
   const H = L.henkilot, raja = nyt - 100;
   const kuollut = new Set(), B = new Map();
@@ -1079,19 +1082,25 @@ function poistaElavat(L, nyt) {
   }
   // Esipolviluettelon (CSV) sukupolvesta laskettu syntymävuoden yläraja henkilöille, joilla ei ole vuosilukua
   for (const h of H.values()) if (!B.has(h.id) && h.syntYlaraja != null) B.set(h.id, { y: h.syntYlaraja, taso: 5 });
-  const elavat = new Set();
+  const el = new Set();
   for (const h of H.values()) {
     if (kuollut.has(h.id)) continue;
     const b = B.get(h.id);
-    if (!b || b.y > raja) elavat.add(h.id);
+    if (!b || b.y > raja) el.add(h.id);
   }
+  const arvio = new Map();
+  for (const h of H.values()) { const b = B.get(h.id); arvio.set(h.id, b ? b.y : null); }
+  return { elavat: el, arvio };
+}
+function poistaElavat(L, nyt) {
+  const H = L.henkilot, { elavat, arvio } = laskeElavat(L, nyt);
   for (const id of elavat) H.delete(id);
   for (const h of H.values()) {
     if (elavat.has(h.isa)) h.isa = null;
     if (elavat.has(h.aiti)) h.aiti = null;
     for (const s of [...h.puolisot]) if (elavat.has(s)) h.puolisot.delete(s);
     for (const s of [...h.lapset]) if (elavat.has(s)) h.lapset.delete(s);
-    const b = B.get(h.id); h.arvioSynt = b ? b.y : null;
+    h.arvioSynt = arvio.get(h.id);
   }
   const ennen = L.tapahtumat.length;
   L.tapahtumat = L.tapahtumat.filter(t => !t.henkilot.some(id => elavat.has(id)));
@@ -1113,36 +1122,30 @@ const HAARAT = {
 const HAARAKOODIT = { 1: ['J', 'I', 'A', 'M'], 2: ['J', 'II', 'IA', 'AI', 'AA', 'M'] };
 const SOSA_HAARA = { 2: 'I', 3: 'A', 4: 'II', 5: 'IA', 6: 'AI', 7: 'AA' };
 const idt = x => x ? (x instanceof Set || Array.isArray(x) ? [...x] : []) : [];
-// Esivanhempien määrän arvio järjestämistä varten (sukukadossa sama esivanhempi lasketaan useaan kertaan)
-function esivanhempiaArvio(H) {
-  const memo = new Map();
-  const n = id => {
-    if (!id || !H.has(id)) return 0;
-    if (memo.has(id)) return memo.get(id);
-    memo.set(id, 1);                     // kehän esto
-    const h = H.get(id), v = Math.min(1e9, 1 + n(h.isa) + n(h.aiti));
-    memo.set(id, v);
-    return v;
-  };
-  for (const id of H.keys()) n(id);
-  return memo;
-}
-/**
- * Juuriehdotukset: henkilöt ja pariskunnat, joilla ei ole lapsia aineistossa (elävät lapset on jätetty pois),
- * järjestettynä esivanhempien määrän mukaan. Pariskunta = heidän lapsensa näkökulma (esim. kun juurihenkilö elää).
- * Palauttaa [{ a, b, n }], b = puoliso tai null.
- */
-function juuriEhdokkaat(H, max, lahde) {
-  const n = esivanhempiaArvio(H), out = [];
-  const lehti = h => !idt(h.lapset).some(id => H.has(id));
-  for (const h of H.values()) {
-    if (lahde && h.lahde !== lahde) continue;
-    if (!lehti(h)) continue;
-    for (const p of idt(h.puolisot)) { const q = H.get(p); if (q && lehti(q) && h.id < p) out.push({ a: h.id, b: p, n: (n.get(h.id) || 0) + (n.get(p) || 0) }); }
-    out.push({ a: h.id, b: null, n: (n.get(h.id) || 1) - 1 });
-  }
-  out.sort((x, y) => y.n - x.n);
-  return out.slice(0, max || 20);
+/* ---------------- Tiedoston laji ---------------- */
+// Esipolvi- tai jälkipolvitiedosto vai laajempi aineisto (kaikki sukulaiset, metsä). Genin raporteissa laji ja juuri
+// ovat raportissa (juuri = sukupolvi 1 tai ensimmäinen henkilö). GEDCOMissa juuri on ensimmäinen henkilö (Genissä
+// se, josta tiedosto ladattiin), ja laji päätellään siitä, kuinka moni muista henkilöistä on hänen esivanhempiaan
+// tai jälkeläisiään puolisoineen. Raja on 90 %.
+const LAJI_RAJA = 0.9;
+function tiedostonLaji(L) {
+  const H = L.henkilot, n = H.size;
+  const out = { laji: 'muu', juuri: null, esi: 0, jalki: 0, muita: Math.max(0, n - 1), peruste: 'rakenne', suhteita: false };
+  if (!n) return out;
+  const sp1 = [...H.values()].filter(h => h.sukupolvi === 1);
+  out.juuri = sp1.length === 1 ? sp1[0].id : H.keys().next().value;
+  out.suhteita = [...H.values()].some(h => h.isa || h.aiti);
+  if (!out.suhteita) { out.peruste = 'ei suhteita'; return out; }
+  const r = out.juuri, esi = new Set(), jalk = new Set(), q = [r], q2 = [r];
+  while (q.length) { const id = q.pop(); const h = H.get(id); if (!h || esi.has(id)) continue; esi.add(id); if (h.isa) q.push(h.isa); if (h.aiti) q.push(h.aiti); }
+  while (q2.length) { const id = q2.pop(); const h = H.get(id); if (!h || jalk.has(id)) continue; jalk.add(id); for (const c of h.lapset) q2.push(c); }
+  const puol = new Set();
+  for (const id of jalk) for (const p of H.get(id).puolisot) if (!jalk.has(p) && H.has(p)) puol.add(p);
+  out.esi = esi.size - 1; out.jalki = jalk.size - 1 + puol.size;
+  if (/^Genin /.test(L.muoto || '')) { out.laji = L.jalkipolvet ? 'jalki' : 'esi'; out.peruste = 'raportti'; return out; }
+  if (out.muita && out.esi >= LAJI_RAJA * out.muita) out.laji = 'esi';
+  else if (out.muita && out.jalki >= LAJI_RAJA * out.muita) out.laji = 'jalki';
+  return out;
 }
 /**
  * Sukuhaarat ja Sosa-numerot. juuri = { a, b } (b = puoliso, jolloin isä on Sosa 2 ja äiti 3), jako 1 = vanhempien,
@@ -1174,6 +1177,61 @@ function sukuhaarat(H, juuri, jako) {
     if (h.aiti) q.push([h.aiti, 2 * n + 1]);
   }
   return out;
+}
+
+/**
+ * Jälkipolvihaarat. juuri = { a } (kantaisä tai -äiti), jarj(id) = lajitteluavain lapsille (esim. syntymävuosi).
+ * Jokainen juuren lapsi jälkeläisineen on oma haaransa (koodi L1, L2, …); jos lapsia on yli MAX_LAPSIHAARAT, pienimmät
+ * haarat yhdistetään haaraan LM (muut lapset). Juuri on J. Jos juurella on vain yksi lapsi, jako tehdään ensimmäisessä
+ * polvessa, jossa lapsia on useampi (kanta), ja juuren ja kannan välinen suora linja kuuluu juureen (J).
+ * puolisot = myös jälkeläisten (ja juuren) puolisot.
+ * Polveutumisnumero: juuri 1, lapset 1.1, 1.2, …, lastenlapset 1.1.1 jne. Sukukadossa henkilö kuuluu kaikkiin
+ * haaroihinsa, ja numeroksi tulee lyhin. Palauttaa { henk: Map(id -> { koodit, polvi, numero, puoliso }), haarat }.
+ */
+const MAX_LAPSIHAARAT = 10;
+function jalkipolvihaarat(H, juuri, jarj, puolisot) {
+  const henk = new Map(), haarat = [];
+  if (!juuri || !H.has(juuri.a)) return { henk, haarat };
+  const k = id => (jarj ? jarj(id) : 0) ?? 1e9;
+  const lapset = h => [...h.lapset].filter(c => H.has(c)).sort((x, y) => k(x) - k(y));
+  const R = H.get(juuri.a);
+  let kanta = R, numK = '1';
+  const ketju = [[R.id, 1, '1']];
+  for (let l = lapset(kanta); l.length === 1 && ketju.length < 60; l = lapset(kanta)) { kanta = H.get(l[0]); numK += '.1'; ketju.push([kanta.id, ketju.length + 1, numK]); }
+  const omat = lapset(kanta);
+  // Haaran koko: lapsen jälkeläiset itse mukaan lukien
+  const koko = c => { const n = new Set(), q = [c]; while (q.length) { const id = q.pop(); if (n.has(id) || !H.has(id)) continue; n.add(id); q.push(...H.get(id).lapset); } return n.size; };
+  const koot = omat.map(c => [c, koko(c)]);
+  const suurimmat = new Set(koot.slice().sort((x, y) => y[1] - x[1]).slice(0, omat.length > MAX_LAPSIHAARAT ? MAX_LAPSIHAARAT - 1 : MAX_LAPSIHAARAT).map(x => x[0]));
+  const koodi = new Map();
+  let i = 0;
+  for (const [c, n] of koot) {
+    if (suurimmat.has(c)) { const kd = 'L' + (++i); koodi.set(c, kd); haarat.push({ koodi: kd, lapsi: c, henkilot: n }); }
+  }
+  if (omat.length > koodi.size) { for (const [c] of koot) if (!koodi.has(c)) koodi.set(c, 'LM'); haarat.push({ koodi: 'LM', lapsi: null, henkilot: koot.filter(([c]) => koodi.get(c) === 'LM').reduce((a, x) => a + x[1], 0) }); }
+  for (const [id, polvi, numero] of ketju) henk.set(id, { koodit: new Set(['J']), polvi, numero, puoliso: false });
+  const q = omat.map((c, j) => [c, koodi.get(c), ketju.length + 1, numK + '.' + (j + 1)]);
+  for (let x = 0; x < q.length; x++) {
+    const [id, kd, polvi, numero] = q[x];
+    const h = H.get(id); if (!h) continue;
+    let e = henk.get(id);
+    if (e && e.koodit.has(kd)) continue;            // sukukato: sama henkilö jo tässä haarassa
+    if (!e) henk.set(id, e = { koodit: new Set(), polvi, numero, puoliso: false });
+    e.koodit.add(kd);
+    lapset(h).forEach((c, j) => q.push([c, kd, polvi + 1, numero + '.' + (j + 1)]));
+  }
+  if (puolisot) {
+    for (const [id, e] of [...henk]) {
+      if (e.puoliso) continue;
+      for (const p of H.get(id).puolisot) {
+        if (!H.has(p) || (henk.has(p) && !henk.get(p).puoliso)) continue;
+        let f = henk.get(p);
+        if (!f) henk.set(p, f = { koodit: new Set(), polvi: e.polvi, numero: '', puoliso: true, puolisoOf: id });
+        e.koodit.forEach(x => f.koodit.add(x));
+      }
+    }
+  }
+  return { henk, haarat, kanta: kanta.id };
 }
 
 /* ======================================================================
@@ -1343,7 +1401,7 @@ const ETULIITTEET = /^(iso|vähä|suur|pikku|lill|stor|rinta|mäki|ala|yli|keski
 
 function luo(RAW) {
   const P = RAW.p, PA = RAW.pa;
-  const KEYS = PA.k, KNAMES = PA.n, KIDX = new Map(KEYS.map((k, i) => [k, i]));
+  const KEYS = PA.k, KNAMES = PA.n.map(n => n.replace(/ ([A-ZÅÄÖ][a-zåäö]{0,2}l)\.$/, ' $1')), KIDX = new Map(KEYS.map((k, i) => [k, i]));
   const TOWNS = new Map((RAW.kau || []).map(([n, lat, lon]) => [fold(n), { nimi: n, lat, lon }]));
   const AL = new Map(Object.entries(RAW.al || {}));
   const PARISH_ROWS = KEYS.map(() => []);
@@ -1385,6 +1443,17 @@ function luo(RAW) {
     return r;
   });
   const BY_ID = new Map(ROWS.map(r => [r.id, r]));
+  // Luovutetun alueen 1900-luvulla perustetut kunnat (tyokalut/kunnat_1939.tsv): kunta on kylän pitäjä ajankohtana 1950
+  // (bitti 8), eli tapahtumissa noin vuodesta 1925 alkaen. Kylän emäpitäjä säilyy aiemmilla ajankohdilla.
+  // Kolmas alkio (tyokalut/maarekisteri_kylat.tsv): 1 = vanha kunta maarekisterin mukaan (ajankohta 1950), 2 = kylällä ei
+  // aineistossa pitäjää lainkaan (ajankohdat 1850–1950). Näille ei näytetä 1900-luvun kunnan merkintää.
+  for (const [id, k, laji] of RAW.lk || []) {
+    const r = BY_ID.get(id); if (!r || k == null || k >= KEYS.length) continue;
+    let e = r.pk.get(k);
+    if (!e) { e = { mask: 0, role: 0 }; r.pk.set(k, e); PARISH_ROWS[k].push(r); }
+    e.mask |= laji === 2 ? (1 << 6 | 1 << 7 | 1 << 8) : 1 << 8; e.role = 0;
+    if (!laji) r.kunta1939 = KNAMES[k]; else if (!r.oldParish) r.oldParish = KNAMES[k];
+  }
   const KEY_FK = KEYS.map(k => fuzzyKey(k));
 
   /* --- Karjalan kartat (kuten versiossa 1.1) --- */
@@ -1545,6 +1614,20 @@ function luo(RAW) {
     if (h && h[0] && h[1] && h[0].tapa !== 'sumea' && h[1].tapa !== 'sumea' && ((h[0].k >= 0 && h[0].k === h[1].k) || (h[0].kaupunki && h[0].kaupunki === h[1].kaupunki))) return h[0];
     return r;
   }
+  // Kaupungin (tai pitäjän) avain -> saman nimisen maalaispitäjän avain ("Viipurin pitäjä", "Porvoon pitäjä")
+  let MAALAIS = null;
+  function maalaisPitaja(k) {
+    if (k == null || k < 0) return null;
+    if (!MAALAIS) {
+      MAALAIS = new Map();
+      for (let q = 0; q < KEYS.length; q++) {
+        const mm = /^(.+n) pitäjä$/.exec(KEYS[q]);
+        if (!mm || !PARISH_ROWS[q].length) continue;
+        for (const c of genEhdokkaat(mm[1])) { const r = haeAvain(c); if (r && r.k >= 0 && r.k !== q) { if (!MAALAIS.has(r.k)) MAALAIS.set(r.k, q); break; } }
+      }
+    }
+    return MAALAIS.has(k) ? MAALAIS.get(k) : null;
+  }
   function tunnistaPitaja1(txt) {
     let t = fold(txt).replace(/[?!.:]/g, ' ').replace(/^(st|s:t|sankt)\s/, 's:t ').replace(/\s+/g, ' ').trim();
     if (t.length < 2 || /^\d+$/.test(t)) return null;
@@ -1559,13 +1642,14 @@ function luo(RAW) {
     if (pitajaCache.has(t)) return pitajaCache.get(t);
     let res = haeAvain(t) || haeAvain(fold(txt).replace(/[?!]/g, '').trim());
     if (!res) {
-      const m = /^(.+?)\s+(mlk|maalaiskunta|maaseurakunta|landskommun|lk|pitäjä|socken|församling|seurakunta|srk|msrk|kaupunki|kaupunkiseurakunta|stad|kunta|kauppala|köping|kappeli|kapell|kirkonkylä)$/.exec(t);
+      const m = /^(.+?)\s+(mlk|maalaiskunta|maaseurakunta|landskommun|landsförsamling|lk|pitäjä|socken|församling|seurakunta|srk|msrk|kaupunki|kaupunkiseurakunta|stad|kunta|kauppala|köping|kappeli|kapell|kirkonkylä)$/.exec(t);
       const base = m ? m[1] : t;
       if (m) res = haeAvain(base) || (m[2] === 'pitäjä' ? haeAvain(t) : null);
       if (!res) {
         const words = base.split(' '), last = words.pop();
         for (const c of genEhdokkaat(last)) { res = haeAvain([...words, c].join(' ')); if (res) { res.tapa = res.tapa === 'tarkka' ? 'tarkka' : res.tapa; break; } }
       }
+
       if (!res) {
         // sumea: sama normalisoitu kirjoitusasu tai yhden merkin ero (vähintään 6 merkkiä)
         const fk = fuzzyKey(base);
@@ -1580,12 +1664,25 @@ function luo(RAW) {
         }
       }
     }
+    // Maalaiskunta: kaupungin rinnalla oleva maalaispitäjä ("Viipurin mlk" -> Viipurin pitäjä). Kylät haetaan
+    // molempien kylistä, koska kylä voi olla aineistossa kaupungin nimellä merkityn pitäjän alla.
+    if (res && res.tapa !== 'sumea' && /\s(mlk|maalaiskunta|maaseurakunta|landskommun|landsförsamling|lk|msrk|socken)$/.test(t)) {
+      const mk = maalaisPitaja(res.k);
+      if (mk != null) res = Object.assign(avaimesta(mk, 'maalaiskunta'), { rivit: [...new Set([...PARISH_ROWS[mk], ...res.rivit])] });
+    }
     pitajaCache.set(t, res);
     return res;
   }
 
   /* --- Kirkonkylä ja pitäjän sijainti --- */
   const kkCache = new Map();
+  // Kaupungin ja maalaispitäjän parissa (Porvoo / Porvoon pitäjä) kylä, jonka nimi on toisen pitäjän nimi
+  // (Mäntsälä Porvoon pitäjän varhaisena kappelina), on sen pitäjän kirkonkylä eikä maalaispitäjän
+  function toisenKirkonkyla(r, k) {
+    if (maalaisPitaja(k) == null && ![...MAALAIS.values()].includes(k)) return false;   // maalaisPitaja rakentaa taulun
+    const tp = haeAvain(fold(r.nimi));
+    return !!(tp && tp.k >= 0 && tp.k !== k && maalaisPitaja(tp.k) !== k && maalaisPitaja(k) !== tp.k);
+  }
   function kirkonkyla(k) {
     if (k < 0) return null;
     if (kkCache.has(k)) return kkCache.get(k);
@@ -1602,7 +1699,7 @@ function luo(RAW) {
       if (mp && (mp.k === k || (r.pk.has(mp.k) && (r.pk.get(mp.k).mask & e.mask & 0x7ff)))) s = 0;
       else if (r.vars.some(v => v.f === key || v.f === kb) && r.vars.some(v => /^(kirkonkylä|kyrkoby)$/.test(v.f))) s = 1;
       else if (r.vars.some(v => v.f === key || v.f === kb)) s = 2;
-      else if (r.vars.some(v => /^(kirkonkylä|kyrkoby|kyrkbacka)$/.test(v.f))) s = 3;
+      else if (r.vars.some(v => /^(kirkonkylä|kyrkoby|kyrkbacka)$/.test(v.f)) && !toisenKirkonkyla(r, k)) s = 3;
       if (s < 99) { s = s * 100 + e.role * 30 + (r.x == null ? 50 : 0) - bits(e.mask); if (s < bs) { bs = s; best = r; } }
     }
     kkCache.set(k, best);
@@ -1725,7 +1822,7 @@ function luo(RAW) {
     return false;
   }
   function lahialue(osat, pitaja, vuosi, rajaM) {
-    const prow = pitaja.rivit.filter(r => r.x != null && r.pk.get(pitaja.k).role === 0);
+    const prow = pitaja.rivit.filter(r => { const e = r.pk.get(pitaja.k); return r.x != null && (!e || e.role === 0); });   // maalaiskunnan rivit voivat olla kaupungin alla
     if (!prow.length) return [];
     const set = new Set(pitaja.rivit), out = new Map();
     for (const osa of osat) for (const cv of osa.cv) {
@@ -1888,7 +1985,7 @@ function luo(RAW) {
       return true;
     };
     // Läänin niminen pitäjä kahdella kielellä ("Viipuri, Viborg", "Kymi, Kymmene") on pitäjä eikä lääni
-    const samaP = (a, b) => (a.k >= 0 && a.k === b.k) || (!!a.kaupunki && a.kaupunki === b.kaupunki);
+    const samaP = (a, b) => (a.k >= 0 && a.k === b.k) || (!!a.kaupunki && a.kaupunki === b.kaupunki) || (a.k >= 0 && (maalaisPitaja(a.k) === b.k || maalaisPitaja(b.k) === a.k));   // kaupunki ja sen maalaiskunta
     const pariNimi = k => tarkka(T[k]) && T.some((o, n) => n !== k && tarkka(o) && samaP(o.p, T[k].p) && fold(o.t) !== fold(T[k].t));
     const etsiJ = () => {
       for (const ok of [tarkka, o => !!o.p]) {
@@ -2328,7 +2425,7 @@ function luo(RAW) {
       else if (c && r.x != null) d = Math.hypot(r.x - c.x, r.y - c.y);
       out.push({ rivi: r, s: sc, d });
     }
-    out.sort((a, b) => (a.d == null) - (b.d == null) || (a.d != null && b.d != null && (Math.min(a.d, 60000) - Math.min(b.d, 60000))) || a.s - b.s || coll.compare(a.rivi.nimi, b.rivi.nimi));
+    out.sort((a, b) => (a.s !== 0) - (b.s !== 0) || (a.d == null) - (b.d == null) || (a.d != null && b.d != null && (Math.min(a.d, 60000) - Math.min(b.d, 60000))) || a.s - b.s || coll.compare(a.rivi.nimi, b.rivi.nimi));
     return out.slice(0, max || 50);
   }
   function lahimmat(lat, lon, n) {
@@ -2338,7 +2435,7 @@ function luo(RAW) {
   }
   // Kylän pitäjä näytettäväksi: ensisijaisesti 1850 (sukututkimuksen keskeinen aika), sitten lähimmät ajankohdat
   function pitajaNimi(r) {
-    for (const i of [6, 5, 7, 4, 3, 8, 2, 1, 0, 9, 10]) if (r.vc[i]) return r.vc[i].split(',')[0].trim();
+    for (const i of [6, 5, 7, 4, 3, 8, 2, 1, 0, 9, 10]) if (r.vc[i]) return r.vc[i].split(',')[0].trim().replace(/ ([A-ZÅÄÖ][a-zåäö]{0,2}l)\.$/, ' $1');
     return '';
   }
   // Kylän pitäjä tunnistustuloksen muodossa (käyttäjän valitsema kylä toisesta pitäjästä).
@@ -2358,6 +2455,6 @@ function luo(RAW) {
 function csvRivi(arr) { return arr.map(v => { v = String(v ?? ''); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';'); }
 const dec = (n, d) => n == null ? '' : n.toFixed(d).replace('.', ',');
 
-const SK = { jasennaCsv, lueCsvPvm, lueCsvKoord, lueKoordinaatit, ykjToWgs, onPelkkaAlue, geniMerkinnatTekstista, geniMerkinnatPdf, jasennaGeniRaportti, jasennaGeniPdf, geniHenkilo, sukupuoliNimesta, onkoPdf, HAARAT, HAARAKOODIT, SOSA_HAARA, esivanhempiaArvio, juuriEhdokkaat, sukuhaarat, Koord, coordFormats, fmtDDM, fmtDMS, fold, fuzzyKey, lev, coll, YEARS, nearestPeriod, TYYPIT, RYHMAT, lueGedPvm, lueTekstiPvm, pvmTeksti, dekoodaa, jasennaGedcom, jasennaGeniTeksti, jasennaTiedosto, poistaElavat, teePaikka, luo, csvRivi, dec };
+const SK = { jasennaCsv, lueCsvPvm, lueCsvKoord, lueKoordinaatit, ykjToWgs, onPelkkaAlue, geniMerkinnatTekstista, geniMerkinnatPdf, jasennaGeniRaportti, jasennaGeniPdf, geniHenkilo, sukupuoliNimesta, onkoPdf, HAARAT, HAARAKOODIT, SOSA_HAARA, tiedostonLaji, sukuhaarat, jalkipolvihaarat, MAX_LAPSIHAARAT, Koord, coordFormats, fmtDDM, fmtDMS, fold, fuzzyKey, lev, coll, YEARS, nearestPeriod, TYYPIT, RYHMAT, lueGedPvm, lueTekstiPvm, pvmTeksti, dekoodaa, jasennaGedcom, jasennaGeniTeksti, jasennaTiedosto, laskeElavat, poistaElavat, teePaikka, luo, csvRivi, dec };
 if (typeof module !== 'undefined' && module.exports) module.exports = SK; else root.SK = SK;
 })(typeof window !== 'undefined' ? window : this);

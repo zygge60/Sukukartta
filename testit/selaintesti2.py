@@ -1,72 +1,93 @@
-"""Sukukartan selaintesti 2: paikan valinta kartalta, Ei kartalle, Palauta, lähteen poisto ja sanaston pysyvyys."""
-import os
-import sys
-from playwright.sync_api import sync_playwright
+"""Sukukartan selaintesti 2: kylän valinta kartalta, Vain pitäjä, Ei kartalle, Palauta, lähteen piilotus ja poisto
+sekä paikkasanaston pysyvyys (Playwright + Chrome). Kohteet valitaan avatusta aineistosta.
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.environ.get("KUVAT", "/tmp/sk_kuvat")
-files = sys.argv[1:]
-errors = []
+Käyttö: python testit/selaintesti2.py tiedosto.ged [toinen_tiedosto ...]
+Lähteen poisto testataan, jos tiedostoja on vähintään kaksi.
+"""
+from playwright.sync_api import sync_playwright
+from apu import OUT, SIVU, avaa, avaa_paikka, etsi_paikka, kaynnista, loppu, ohita, paina, tarkista, tiedostot, tila, tulos, tuo, uusi_sivu
+
+files = tiedostot(__doc__)
 with sync_playwright() as p:
-    exe = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None
-    b = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+    b = kaynnista(p)
     ctx = b.new_context(viewport={"width": 1500, "height": 900})
-    pg = ctx.new_page()
-    pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-    pg.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" and "ERR_TUNNEL" not in m.text else None)
-    pg.goto("file://" + os.path.join(ROOT, "sukukartta.html"))
-    pg.set_input_files("#fileIn", files)
-    pg.wait_for_function("window.SUKUKARTTA.S.tapahtumat.length > 0")
-    pg.click(".vtabs button[data-v=paikat]")
-    pg.click("#pChips button[data-pf=pitaja]")
-    # valitaan "Kakkuri, Teuva" ja kylä kartalta
-    key = pg.evaluate("() => [...window.SUKUKARTTA.S.paikat.keys()].find(k => k.startsWith('kakkuri, teuva'))")
-    print("paikka:", key)
-    pg.click(f"#pList li[data-p='{key}'] .prow")
-    pg.wait_for_timeout(300)
-    pg.click(f"#pList li[data-p='{key}'] button[data-act=kartta]")
-    pg.wait_for_timeout(1200)
-    pt = pg.evaluate("""() => { const r = [...SUKUKARTTA.A.ROWS].find(r => r.nimi === 'Perälä' && SUKUKARTTA.A.pitajaNimi(r) === 'Teuva');
-        MAP.setView([r.lat, r.lon], 12, {animate: false}); return r.id; }""")
-    pg.wait_for_timeout(800)
-    xy = pg.evaluate("""(id) => { const r = SUKUKARTTA.A.BY_ID.get(id); const p = MAP.latLngToContainerPoint([r.lat, r.lon]); const b = document.getElementById('map').getBoundingClientRect(); return [b.left + p.x, b.top + p.y]; }""", pt)
-    pg.screenshot(path=f"{OUT}/11_valitse_kartalta.png")
-    pg.mouse.click(xy[0], xy[1])
-    pg.wait_for_timeout(600)
-    dec = pg.evaluate("(k) => SUKUKARTTA.S.sanasto[k]", key)
-    print("kartalta valittu:", dec)
-    res = pg.evaluate("(k) => { const p = SUKUKARTTA.S.paikat.get(k); return [p.res.tila, p.res.kyla && p.res.kyla.nimi]; }", key)
-    print("tulos:", res)
-    # Ei kartalle ja palauta
-    pg.click(".vtabs button[data-v=paikat]")
-    pg.click("#pChips button[data-pf=kaikki]")
-    k2 = pg.evaluate("() => [...window.SUKUKARTTA.S.paikat.keys()].find(k => k.startsWith('häme'))")
-    pg.fill("#pSearch", "Häme"); pg.wait_for_timeout(400)
-    pg.click(f"#pList li[data-p='{k2}'] .prow")
-    pg.click(f"#pList li[data-p='{k2}'] button[data-act=ohita]")
-    print("ohita:", pg.evaluate("(k) => SUKUKARTTA.S.paikat.get(k).res.tila", k2))
-    pg.click(f"#pList li[data-p='{k2}'] .prow") if not pg.query_selector(f"#pList li[data-p='{k2}'].sel") else None
-    pg.click(f"#pList li[data-p='{k2}'] button[data-act=palauta]")
-    print("palautettu:", pg.evaluate("(k) => SUKUKARTTA.S.paikat.get(k).res.tila", k2), pg.evaluate("(k) => !!SUKUKARTTA.S.sanasto[k]", k2))
-    # kortti tiivistettynä
-    pg.evaluate("""() => { const mk = SUKUKARTTA.S.merkit.filter(m => m.kyla).sort((a,b)=>b.tap.length-a.tap.length)[0]; avaaMerkki(mk, {pan: true}); }""")
-    pg.wait_for_timeout(1000)
-    pg.screenshot(path=f"{OUT}/12_kortti2.png")
-    # lähteen poisto
+    pg = uusi_sivu(ctx)
+    avaa(pg, files)
+    t0 = tila(pg)
+    print("aineisto:", t0)
+
+    # 1. Kylän valinta kartalta: pitäjätason paikka ja jokin sen pitäjän kylä, jolla on koordinaatit
+    key = etsi_paikka(pg, "(p) => p.res.tila === 'pitaja' && p.res.pitaja && p.res.pitaja.rivit.some(r => r.x != null)")
+    if key:
+        ennen = tulos(pg, key)
+        kyla = pg.evaluate("k => { const r = SUKUKARTTA.S.paikat.get(k).res.pitaja.rivit.find(r => r.x != null); return { id: r.id, nimi: r.nimi }; }", key)
+        tarkista(paina(pg, key, "button[data-act=kartta]"), f"pitäjätason paikalla on painike Valitse kartalta ({ennen['teksti']})")
+        pg.wait_for_timeout(800)
+        pg.evaluate("id => { const r = SUKUKARTTA.A.BY_ID.get(id); MAP.setView([r.lat, r.lon], 13, { animate: false }); }", kyla["id"])
+        pg.wait_for_timeout(1000)
+        xy = pg.evaluate("id => { const r = SUKUKARTTA.A.BY_ID.get(id), q = MAP.latLngToContainerPoint([r.lat, r.lon]), m = document.getElementById('map').getBoundingClientRect(); return [m.left + q.x, m.top + q.y]; }", kyla["id"])
+        pg.screenshot(path=f"{OUT}/21_valitse_kartalta.png")
+        pg.mouse.click(xy[0], xy[1])
+        pg.wait_for_timeout(700)
+        r = tulos(pg, key)
+        # samassa pisteessä voi olla useita kyliä, joten hyväksytään mikä tahansa kylä, joka on valitun pisteen kohdalla
+        sama = r["kylaId"] is not None and pg.evaluate("([a, b]) => { const x = SUKUKARTTA.A.BY_ID.get(a), y = SUKUKARTTA.A.BY_ID.get(b); return Math.hypot(x.x - y.x, x.y - y.y) < 500; }", [r["kylaId"], kyla["id"]])
+        tarkista(r["tila"] == "kayttaja" and sama, f"kartalta napsautettu kylä ({kyla['nimi']}) tulee paikan kyläksi", r["kyla"])
+        tarkista(pg.evaluate("k => (SUKUKARTTA.S.sanasto[k] || {}).tyyppi", key) == "kyla", "valinta tallentuu paikkasanastoon")
+        # 2. Vain pitäjä
+        if paina(pg, key, "button[data-act=pitaja]"):
+            r = tulos(pg, key)
+            tarkista(r["tila"] == "pitaja" and r["kyla"] is None, "Vain pitäjä poistaa kylän ja pitää paikan pitäjätasolla")
+        else:
+            ohita("Vain pitäjä: painiketta ei ole tälle paikalle")
+    else:
+        ohita("kylän valinta kartalta: aineistossa ei ole pitäjätason paikkaa, jonka pitäjällä on kyliä")
+
+    # 3. Ei kartalle ja Palauta automaattinen toisella paikalla
+    k2 = etsi_paikka(pg, "(p, S) => p.res.sijainti && !S.sanasto[p.avain]")
+    if k2:
+        ennen = tulos(pg, k2)
+        n0 = tila(pg)["nakyvat"]
+        tarkista(paina(pg, k2, "button[data-act=ohita]") and tulos(pg, k2)["tila"] == "ohita", f"Ei kartalle ({ennen['teksti']})")
+        tarkista(tila(pg)["nakyvat"] < n0, "Ei kartalle vähentää kartan tapahtumia")
+        tarkista(paina(pg, k2, "button[data-act=palauta]"), "ohitetulla paikalla on painike Palauta automaattinen")
+        r = tulos(pg, k2)
+        tarkista(r["tila"] == ennen["tila"] and r["kylaId"] == ennen["kylaId"] and tila(pg)["nakyvat"] == n0, "Palauta automaattinen palauttaa alkuperäisen tunnistuksen")
+        tarkista(not pg.evaluate("k => !!SUKUKARTTA.S.sanasto[k]", k2), "palautettu paikka poistuu paikkasanastosta")
+    else:
+        ohita("Ei kartalle: aineistossa ei ole kartalle sijoitettua paikkaa")
+
+    # 4. Lähteen piilotus ja poisto
     pg.click(".vtabs button[data-v=tiedostot]")
-    pg.on("dialog", lambda d: d.accept())
-    pg.click("#srcList .src:nth-child(2) button[data-del]")
+    n0 = tila(pg)["nakyvat"]
+    pg.click("#srcList button[data-hide]")
     pg.wait_for_timeout(500)
-    print("poiston jälkeen:", pg.evaluate("() => [SUKUKARTTA.S.lahteet.length, SUKUKARTTA.S.tapahtumat.length, SUKUKARTTA.S.paikat.size, SUKUKARTTA.S.henkilot.size]"))
-    # sanaston pysyvyys: uusi sivu samassa kontekstissa
-    pg2 = ctx.new_page()
-    pg2.on("pageerror", lambda e: errors.append(f"pageerror2: {e}"))
-    pg2.goto("file://" + os.path.join(ROOT, "sukukartta.html"))
-    pg2.set_input_files("#fileIn", files[:1])
-    pg2.wait_for_function("window.SUKUKARTTA.S.tapahtumat.length > 0")
-    print("uudella sivulla:", pg2.evaluate("(k) => { const p = SUKUKARTTA.S.paikat.get(k); return p ? [p.res.tila, p.res.kyla && p.res.kyla.nimi] : null; }", key))
-    pg2.click(".vtabs button[data-v=paikat]")
-    pg2.wait_for_timeout(300)
-    pg2.screenshot(path=f"{OUT}/13_uusi_sivu.png")
+    tarkista(tila(pg)["nakyvat"] < n0, "Piilota kartalta vähentää kartan tapahtumia")
+    pg.click("#srcList button[data-hide]")
+    pg.wait_for_timeout(500)
+    tarkista(tila(pg)["nakyvat"] == n0, "Näytä kartalla palauttaa tapahtumat")
+    if len(files) >= 2:
+        t1 = tila(pg)
+        pg.query_selector_all("#srcList button[data-del]")[-1].click()
+        pg.wait_for_timeout(700)
+        t2 = tila(pg)
+        tarkista(t2["lahteet"] == t1["lahteet"] - 1 and t2["tapahtumat"] < t1["tapahtumat"] and t2["henkilot"] < t1["henkilot"], "Poista poistaa viimeisen tiedoston henkilöineen ja tapahtumineen")
+    else:
+        ohita("lähteen poisto: anna vähintään kaksi tiedostoa")
+
+    # 5. Paikkasanaston pysyvyys: uusi sivu samassa selaimessa, ensimmäinen tiedosto uudelleen
+    if key and pg.evaluate("k => !!SUKUKARTTA.S.sanasto[k]", key):
+        paatos = pg.evaluate("k => SUKUKARTTA.S.sanasto[k].tyyppi", key)
+        pg2 = uusi_sivu(ctx)
+        pg2.goto(SIVU)
+        tuo(pg2, files[:1])
+        r = tulos(pg2, key)
+        if r is None:
+            ohita("sanaston pysyvyys: paikka ei ole ensimmäisessä tiedostossa")
+        else:
+            tarkista(pg2.evaluate("k => (SUKUKARTTA.S.sanasto[k] || {}).tyyppi", key) == paatos, "paikkasanaston päätös on voimassa uudelleen avatussa tiedostossa", paatos)
+            pg2.screenshot(path=f"{OUT}/22_uusi_sivu.png")
+    else:
+        ohita("sanaston pysyvyys: omaa päätöstä ei tehty")
     b.close()
-print("\n".join(errors) if errors else "ei virheitä")
+loppu()

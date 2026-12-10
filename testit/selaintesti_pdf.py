@@ -1,39 +1,39 @@
-"""Sukukartan selaintesti PDF-tiedostoille (Playwright + Chrome).
-Avaa sukukartta.html tiedostosta (file://), tuo Genin raportit PDF- ja tekstimuodossa ja vertaa,
-että selaimessa luetut henkilö- ja tapahtumamäärät vastaavat toisiaan.
+"""Sukukartan selaintesti: Genin raportit PDF- ja tekstimuodossa (Playwright + Chrome).
+
+Avaa annetut Genin esivanhempi- ja jälkipolviraportit ja tarkistaa, että ne tunnistetaan ja luetaan. Jos samasta
+raportista annetaan sekä PDF- että tekstiversio, vertaa niiden henkilö- ja tapahtumamääriä. Jälkipolviraportin
+tekstiversiossa sukulaisuussuhteet voivat poiketa PDF:stä (ks. README), joten niistä tulostetaan vain epävarmojen
+päätelmien määrä.
+
 Käyttö: python testit/selaintesti_pdf.py raportti.pdf [raportti.txt ...]
 """
-import os
-import sys
 from playwright.sync_api import sync_playwright
+from apu import OUT, avaa, kaynnista, loppu, ohita, tarkista, tiedostot, uusi_sivu
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.environ.get("KUVAT", "/tmp/sk_kuvat")
-os.makedirs(OUT, exist_ok=True)
-files = sys.argv[1:]
-errors = []
-
+files = tiedostot(__doc__)
 with sync_playwright() as p:
-    exe = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None
-    b = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
-    pg = b.new_page(viewport={"width": 1500, "height": 900})
-    pg.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type in ("error", "warning") else None)
-    pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-    pg.goto("file://" + os.path.join(ROOT, "sukukartta.html"))
-    pg.wait_for_timeout(1500)
-    print("pdfjsLib ladattu:", pg.evaluate("() => !!window.pdfjsLib && typeof pdfjsLib.getDocument"))
-    pg.set_input_files("#fileIn", files)
-    pg.wait_for_function(f"window.SUKUKARTTA && window.SUKUKARTTA.S.lahteet.length >= {len(files)} && !document.querySelector('#busy:not([hidden])')", timeout=60000)
-    pg.wait_for_timeout(1500)
-    info = pg.evaluate("""() => { const S = window.SUKUKARTTA.S; return { lahteet: S.lahteet.map(s => [s.nimi, s.muoto, s.merkisto, s.henkiloita, s.tapahtumia, s.virhe||'', (s.epavarmat||[]).length, s.toistot||0]), paikat: S.paikat.size, merkit: S.merkit.length }; }""")
-    for l in info["lahteet"]:
+    b = kaynnista(p)
+    pg = uusi_sivu(b.new_context(viewport={"width": 1500, "height": 900}))
+    avaa(pg, files)
+    tarkista(pg.evaluate("() => !!window.pdfjsLib && typeof pdfjsLib.getDocument === 'function'"), "ohjelmaan upotettu pdf.js on käytettävissä")
+    L = pg.evaluate("""() => SUKUKARTTA.S.lahteet.map(s => ({ nimi: s.nimi, muoto: s.muoto || '', laji: s.laji && s.laji.laji, henkiloita: s.henkiloita, tapahtumia: s.tapahtumia, virhe: s.virhe || '',
+        epavarmat: (s.epavarmat || []).length, pdf: /PDF/.test(s.muoto || '') }))""")
+    for l in L:
         print("  ", l)
-    print("paikkoja", info["paikat"], "merkkejä", info["merkit"])
-    pg.screenshot(path=f"{OUT}/pdf_01_tiedostot.png")
-    pg.click(".vtabs button[data-v=henkilot]")
-    pg.wait_for_timeout(500)
-    pg.screenshot(path=f"{OUT}/pdf_02_henkilot.png")
+        tarkista(not l["virhe"] and "Genin" in l["muoto"] and l["henkiloita"] > 0, f"{l['nimi']} luetaan Genin raporttina", l["virhe"] or l["muoto"])
+    parit = 0
+    for a in [l for l in L if l["pdf"] and not l["virhe"]]:
+        for t in [l for l in L if not l["pdf"] and not l["virhe"] and l["laji"] == a["laji"]]:
+            if abs(a["henkiloita"] - t["henkiloita"]) > max(2, a["henkiloita"] // 20):
+                continue      # eri raportti
+            parit += 1
+            tarkista(a["henkiloita"] == t["henkiloita"] and a["tapahtumia"] == t["tapahtumia"], f"{a['nimi']} ja {t['nimi']}: sama määrä henkilöitä ja tapahtumia", f"{a['henkiloita']}/{a['tapahtumia']} ja {t['henkiloita']}/{t['tapahtumia']}")
+            tarkista(a["epavarmat"] == 0, "PDF:stä ei tarvitse tehdä epävarmoja päätelmiä puolisoista", a["epavarmat"])
+            if a["laji"] == "jalki":
+                print(f"      tekstiversiossa {t['epavarmat']} puolisoriviä kohdistettiin vuosilukujen perusteella")
+    if not parit:
+        ohita("PDF:n ja tekstin vertailu: anna samasta raportista sekä PDF- että tekstiversio")
+    pg.click(".vtabs button[data-v=tiedostot]")
+    pg.screenshot(path=f"{OUT}/pdf_tiedostot.png", full_page=True)
     b.close()
-
-muut = [e for e in errors if "ERR_TUNNEL" not in e and "tile" not in e.lower() and "Failed to load resource" not in e]
-print("virheet:", muut if muut else "ei virheitä")
+loppu()

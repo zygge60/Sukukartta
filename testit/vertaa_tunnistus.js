@@ -7,9 +7,12 @@ const fs = require('fs'), path = require('path');
 const args = process.argv.slice(2);
 const ti = args.indexOf('--tsv'), tsv = ti >= 0 ? args[ti + 1] : null;
 const [vanha, ...files] = args.filter((a, i) => !a.startsWith('--') && (ti < 0 || i !== ti + 1));
+if (!vanha || !files.length) { console.error('Käyttö: node testit/vertaa_tunnistus.js vanha/logiikka.js tiedosto.ged [raportti.pdf ...] [--tsv muutokset.tsv]\nVanha logiikka.js on esimerkiksi edellisen version kopio (git show HEAD:tyokalut/logiikka.js > vanha_logiikka.js).'); process.exit(2); }
 const S0 = require(path.resolve(vanha)), S1 = require('../tyokalut/logiikka.js');
 const { lueTiedosto } = require('./pdf_node.js');
-const RAW = JSON.parse(fs.readFileSync(path.join(__dirname, 'aineisto.json'), 'utf8'));
+const AINEISTO = path.join(__dirname, 'aineisto.json');
+if (!fs.existsSync(AINEISTO)) { console.error('Kyläaineisto puuttuu: aja ensin projektikansiossa  python tyokalut/build.py --testidata  (kirjoittaa tiedoston testit/aineisto.json).'); process.exit(2); }
+const RAW = JSON.parse(fs.readFileSync(AINEISTO, 'utf8'));
 const A0 = S0.luo(RAW), A1 = S1.luo(RAW);
 const kuvaa = (A, r) => `${r.tila}: ${r.kyla ? r.kyla.nimi + ' (' + A.pitajaNimi(r.kyla) + ')' : '–'} / ${r.pitaja ? r.pitaja.nimi : '–'}`;
 (async () => {

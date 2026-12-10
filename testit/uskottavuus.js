@@ -9,6 +9,7 @@ const SK = require('../tyokalut/logiikka.js');
 const { lueTiedosto } = require('./pdf_node.js');
 const args = process.argv.slice(2);
 const ESIM = +(args[args.indexOf('--esim') + 1] || 3);
+if (!args.some(a => !a.startsWith('--'))) { console.error('Käyttö: node testit/uskottavuus.js tiedosto... [--esim N]\nTesti ei sisällä aineistoa: anna omat tiedostosi komentorivillä.'); process.exit(2); }
 (async () => {
   for (const f of args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--esim')) {
     const L = await lueTiedosto(SK, f);

@@ -5,9 +5,9 @@ tarkistaa tilat ja kokeilee Tulkitse Suomen paikaksi -toimintoa. Käyttö: pytho
 import os
 import tempfile
 from playwright.sync_api import sync_playwright
+from apu import OUT, kaynnista
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.environ.get("KUVAT", "/tmp/sk_kuvat")
 os.makedirs(OUT, exist_ok=True)
 RAPORTTI = """Ancestors of Testi Testinen
 1. Kalle Matinpoika Testinen s. 1850, Lempaala, Finland (Suomi); k. 1900, Pietari, Venäjä
@@ -27,8 +27,7 @@ with tempfile.TemporaryDirectory() as td:
     f = os.path.join(td, "ulkomaat.txt")
     open(f, "w", encoding="utf-8").write(RAPORTTI)
     with sync_playwright() as p:
-        exe = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None
-        b = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+        b = kaynnista(p)
         pg = b.new_page(viewport={"width": 1500, "height": 900})
         pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         pg.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" and "ERR_TUNNEL" not in m.text and "Failed to load resource" not in m.text else None)

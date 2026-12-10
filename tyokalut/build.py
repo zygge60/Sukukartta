@@ -15,6 +15,8 @@ Lisäksi luetaan tyokalut-kansiosta:
     pitajankartasto_astia.tsv  pitäjänkartaston karttaluettelo (Astia-linkit kylän korttiin)
     pitajat_alias.tsv          pitäjien rinnakkaisnimet (ruotsinkieliset ja vanhat nimet)
     kaupungit.tsv              kaupunkien keskipisteet (kaupungit eivät ole maakirjakyliä)
+    kunnat_1939.tsv            luovutetun alueen 1900-luvulla perustetut kunnat kylineen (puuttuvat kyläaineistosta)
+    maarekisteri_kylat.tsv     luovutetun Karjalan kylien kirjoitusasut ja kuntatiedot maarekisterin mukaan
     logiikka.js                ohjelman logiikka (jäsentimet, paikantunnistus)
     lib/pdfjs/                 pdf.js (Mozilla) PDF-tiedostojen tekstin lukemiseen
     pohja.html                 käyttöliittymä
@@ -45,7 +47,7 @@ LIBDIR = os.path.join(HERE, "lib")
 CSV_CANDIDATES = [os.path.join(ROOT, "aineisto", "Suomen_kylat_v1.csv"),
                   os.path.join(ROOT, "versio1.1", "Suomen_kylat_v1.csv")]
 DEFAULT_CSV = next((p for p in CSV_CANDIDATES if os.path.exists(p)), CSV_CANDIDATES[0])
-VERSION = "0.7.4"
+VERSION = "0.10.2"
 
 VCOLS = ["v1550", "v1600", "v1650", "v1700", "v1750", "v1800",
          "v1850", "v1900", "v1950", "v2000", "v2023"]
@@ -231,7 +233,56 @@ def main():
             if m:                                   # 'pyhäjärvi ul' -> myös 'pyhäjärvi' (heikompi)
                 lst.append([kid(m.group(1)), 2])
         pvals.append(lst)
+    # --- Luovutetun alueen 1900-luvulla perustetut kunnat: kunta lisätään kylälle yhdeksi pitäjäksi (ajankohta 1950) ---
+    by_id = {int(r["id"]): r for r in rows}
+    extra, extra_bad, extra_names = [], [], []
+    for row in read_tsv(os.path.join(HERE, "kunnat_1939.tsv")):
+        if len(row) < 2 or not row[1].isdigit():
+            continue
+        kunta, rid = row[0], int(row[1])
+        r = by_id.get(rid)
+        if r is None or (len(row) > 2 and row[2] and fold(row[2]) != fold(r["nimi"])):
+            extra_bad.append("%s: %s %s" % (kunta, row[1], row[2] if len(row) > 2 else ""))
+            continue
+        k = fold(kunta)
+        originals.setdefault(k, kunta)
+        extra.append([rid, kid(k)])
+        if kunta not in extra_names:
+            extra_names.append(kunta)
+    # --- Maarekisterin kirjoitusasut ja kuntatiedot luovutetun Karjalan kylille (maarekisteri_kylat.tsv) ---
+    # Kirjoitusasu lisätään kylän rinnakkaisnimeksi; kunta lisätään pitäjäksi, jos sarakkeessa 5 on K (ajankohta 1950)
+    # tai P (kylällä ei aineistossa pitäjää: ajankohdat 1850–1950). kunnat_1939.tsv:n viides sarake on samoin rinnakkaisnimi.
+    reg_names, reg_links, reg_alias = 0, 0, {}
+    def add_alias(rid, name):
+        r = by_id[rid]
+        known = {fold(x) for x in [r["nimi"], r["nimi_2"]] + r["nimi_muu"].split(";") if x.strip()}
+        known |= {fold(re.sub(r"\s*\(.*?\)\s*|\s+\d+$", "", x)) for x in [r["nimi"], r["nimi_2"]] if x.strip()}
+        if name and fold(name) not in known and name not in reg_alias.setdefault(rid, []):
+            reg_alias[rid].append(name)
+    for row in read_tsv(os.path.join(HERE, "kunnat_1939.tsv")):
+        if len(row) >= 5 and row[1].isdigit() and int(row[1]) in by_id and fold(row[2]) == fold(by_id[int(row[1])]["nimi"]):
+            add_alias(int(row[1]), row[4].strip())
+    mk_path = os.path.join(HERE, "maarekisteri_kylat.tsv")
+    for row in (read_tsv(mk_path) if os.path.exists(mk_path) else []):
+        if len(row) < 4 or not row[1].isdigit():
+            continue
+        kunta, rid = row[0], int(row[1])
+        r = by_id.get(rid)
+        if r is None or fold(row[2]) != fold(r["nimi"]):
+            extra_bad.append("%s: %s %s" % (kunta, row[1], row[2]))
+            continue
+        add_alias(rid, row[3].strip())
+        flag = row[4].strip() if len(row) > 4 else ""
+        k = fold(kunta)
+        if flag in ("K", "P") and k in kidx:
+            extra.append([rid, kid(k), 1 if flag == "K" else 2])
+            reg_links += 1
+    for c in compact:
+        if c[0] in reg_alias:
+            c[5] = "; ".join([x for x in [c[5]] if x] + reg_alias[c[0]])
+            reg_names += len(reg_alias[c[0]])
     names = [nice_name(k, originals) for k in keys]
+    report.append("Maarekisterin kirjoitusasuja lisätty: %d, kuntatietoja lisätty: %d" % (reg_names, reg_links))
     report.append("Pitäjä- ja kuntamerkintöjä: %d, hakuavaimia: %d" % (len(parishes) - 1, len(keys)))
 
     # --- Kaupungit ja rinnakkaisnimet ---
@@ -252,6 +303,9 @@ def main():
     report.append("Kaupunkeja: %d, rinnakkaisnimiä: %d" % (len(towns), len(aliases)))
     if bad:
         report.append("Rinnakkaisnimet, joiden kohdetta ei löytynyt aineistosta (ohitettu): " + ", ".join(bad))
+    report.append("Luovutetun alueen 1900-luvun kuntia: %d, kyliä niissä: %d" % (len(extra_names), sum(1 for e in extra if len(e) == 2)))
+    if extra_bad:
+        report.append("kunnat_1939.tsv / maarekisteri_kylat.tsv: kylää ei löytynyt tai nimi ei täsmää tunnisteeseen (ohitettu): " + "; ".join(extra_bad))
 
     pk = load_pitajankartasto(os.path.join(HERE, "pitajankartasto_astia.tsv"))
     built = dt.date.today()
@@ -265,7 +319,7 @@ def main():
         "versio": VERSION,
     }
     data = {"meta": meta, "p": parishes, "r": compact,
-            "pa": {"k": keys, "n": names, "v": pvals}, "al": aliases, "kau": towns}
+            "pa": {"k": keys, "n": names, "v": pvals}, "al": aliases, "kau": towns, "lk": extra}
     if pk:
         data["pk"] = {"m": pk[0], "k": pk[1]}
     data_js = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")

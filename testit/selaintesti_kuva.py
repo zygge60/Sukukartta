@@ -1,63 +1,60 @@
 """Sukukartan selaintesti: karttakuvan tallennus PNG-tiedostona (Playwright + Chrome).
-Testiympäristössä karttapalveluihin ei ole yhteyttä, joten taustakartan ruudut korvataan tekaistuilla ruuduilla,
-joissa on CORS-otsake (kuten Esrin palvelussa). Ruudun reunaviivoista näkee, että ruudut ovat kuvassa oikeilla kohdillaan.
-Käyttö: python testit/selaintesti_kuva.py tiedosto.ged [tiedosto.txt ...]
+
+Tallentaa karttakuvan Tallenna-valikosta ja kartan painikkeesta, tarkistaa kuvan koon ja sen, että näkymä palautuu
+tallennuksen jälkeen. Katso tallennetut kuvat kansiosta KUVAT: taustakartan, merkkien ja selitteen ulkoasu on
+arvioitava silmämääräisesti.
+
+Käyttö: python testit/selaintesti_kuva.py tiedosto.ged [tiedosto.txt ...] [--ilman-verkkoa]
+
+--ilman-verkkoa korvaa Esrin karttaruudut tyhjillä ruuduilla, joissa on CORS-otsake kuten Esrin palvelussa. Käytä
+sitä, jos koneelta ei ole yhteyttä karttapalveluihin; muuten kuva tallentuu ilman taustakarttaa.
 """
-import io
-import os
+import base64
 import re
+import struct
 import sys
-from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
+from apu import OUT, avaa, kaynnista, lataa, loppu, ohita, tarkista, tiedostot, tila, uusi_sivu
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.environ.get("KUVAT", "/tmp/sk_kuvat")
-os.makedirs(OUT, exist_ok=True)
-files = sys.argv[1:]
-errors = []
+RUUTU = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mN88f7jfwAJZgPbr4GdmQAAAABJRU5ErkJggg==")   # 1 x 1 pikseliä
 
 
-def ruutu(route):
-    m = re.search(r"/(\d+)/(\d+)/(\d+)(?:\.png)?$", route.request.url)
-    z, a, b = m.groups() if m else ("?", "?", "?")
-    im = Image.new("RGB", (256, 256), (233, 239, 227))
-    d = ImageDraw.Draw(im)
-    d.rectangle([0, 0, 255, 255], outline=(180, 195, 170))
-    d.text((8, 8), f"{z}/{a}/{b}", fill=(120, 140, 110))
-    buf = io.BytesIO(); im.save(buf, "PNG")
-    route.fulfill(status=200, body=buf.getvalue(), headers={"Content-Type": "image/png", "Access-Control-Allow-Origin": "*"})
+def png_koko(polku):
+    with open(polku, "rb") as fh:
+        alku = fh.read(24)
+    return struct.unpack(">II", alku[16:24]) if alku[:8] == b"\x89PNG\r\n\x1a\n" else None
 
 
+files = tiedostot(__doc__)
 with sync_playwright() as p:
-    exe = "/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None
-    b = p.chromium.launch(executable_path=exe, args=["--no-sandbox"])
+    b = kaynnista(p)
     ctx = b.new_context(viewport={"width": 1500, "height": 900}, accept_downloads=True)
-    ctx.route(re.compile(r"https://server\.arcgisonline\.com/.*"), ruutu)
-    pg = ctx.new_page()
-    pg.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
-    pg.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" and "ERR_TUNNEL" not in m.text and "Failed to load resource" not in m.text else None)
-    pg.goto("file://" + os.path.join(ROOT, "sukukartta.html"))
-    pg.set_input_files("#fileIn", files)
-    pg.wait_for_function("window.SUKUKARTTA && window.SUKUKARTTA.S.tapahtumat.length > 0", timeout=30000)
+    if "--ilman-verkkoa" in sys.argv:
+        ctx.route(re.compile(r"https://server\.arcgisonline\.com/.*"), lambda r: r.fulfill(status=200, body=RUUTU, headers={"Content-Type": "image/png", "Access-Control-Allow-Origin": "*"}))
+    pg = uusi_sivu(ctx)
+    avaa(pg, files)
     pg.wait_for_timeout(2500)
+    t = tila(pg)
+    if not t["nakyvat"]:
+        ohita("karttakuva: kartalla ei ole tapahtumia")
+        b.close()
+        loppu()
     # 1. oletusnäkymä, tallennus Tallenna-valikosta
-    pg.click("#saveBtn")
-    with pg.expect_download() as dl:
-        pg.click("#saveMenu button[data-exp=png]")
-    d = dl.value
-    d.save_as(f"{OUT}/kuva_1_valikko.png")
-    im = Image.open(f"{OUT}/kuva_1_valikko.png")
-    print("valikosta:", d.suggested_filename, im.size, im.mode)
-    # 2. sukuhaaravärit (isovanhempien haarat), rajaus 1700-1850, tallennus karttapainikkeella
-    pg.evaluate("() => { const S = SUKUKARTTA.S; S.haara.jako = 2; S.haara.vari = true; S.f.y1 = 1700; S.f.y2 = 1850; paivitaKaikki({}); MAP.setView([60.9, 26.8], 9, {animate: false}); }")
-    pg.wait_for_timeout(1500)
-    with pg.expect_download() as dl:
-        pg.click("#saveMapBtn")
-    d = dl.value
-    d.save_as(f"{OUT}/kuva_2_haarat.png")
-    im = Image.open(f"{OUT}/kuva_2_haarat.png")
-    print("karttapainikkeesta:", d.suggested_filename, im.size)
-    # näkymä palautui ennalleen
-    print("paneeli näkyy taas:", pg.evaluate("() => !document.body.classList.contains('exporting') && getComputedStyle(document.getElementById('left')).display !== 'none'"))
+    polku, nimi = lataa(pg, "png")
+    koko = png_koko(polku)
+    print("valikosta:", nimi, koko)
+    tarkista(koko is not None and koko[0] >= 1000 and koko[1] >= 500, "Tallenna-valikosta tallentuu PNG-kuva, joka on koko ikkunan levyinen", koko)
+    tarkista(pg.evaluate("() => !document.body.classList.contains('exporting') && getComputedStyle(document.getElementById('left')).display !== 'none'"), "näkymä palautuu tallennuksen jälkeen")
+    # 2. sukuhaaravärit (jos aineistossa on sukulaisuussuhteita) ja aikarajaus, tallennus kartan painikkeesta
+    vuodet = pg.evaluate("() => SUKUKARTTA.S.nakyvat.map(t => t.pvm && t.pvm.vuosi).filter(y => y != null).sort((a, b) => a - b)")
+    if vuodet:
+        pg.evaluate("([y1, y2]) => { const S = SUKUKARTTA.S; S.haara.jako = 2; S.haara.vari = true; S.f.y1 = y1; S.f.y2 = y2; paivitaKaikki({}); }", [vuodet[0], vuodet[len(vuodet) // 2]])
+        pg.wait_for_timeout(1500)
+    polku, nimi = lataa(pg, "png", painike="#saveMapBtn")
+    koko2 = png_koko(polku)
+    print("karttapainikkeesta:", nimi, koko2)
+    tarkista(koko2 is not None and koko2[0] >= 1000, "kartan Tallenna karttakuva -painike tallentaa PNG-kuvan", koko2)
+    tarkista(pg.evaluate("() => !document.body.classList.contains('exporting') && getComputedStyle(document.getElementById('left')).display !== 'none'"), "näkymä palautuu toisenkin tallennuksen jälkeen")
+    print("Tarkista kuvat silmämääräisesti:", OUT)
     b.close()
-print("virheet:", errors if errors else "ei virheitä")
+loppu()

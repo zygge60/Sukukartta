@@ -14,7 +14,10 @@ const args = process.argv.slice(2);
 const outIdx = args.indexOf('--paikat');
 const outFile = outIdx >= 0 ? args[outIdx + 1] : null;
 const files = args.filter((a, i) => !a.startsWith("--") && (outIdx < 0 || i !== outIdx + 1));
-const RAW = JSON.parse(fs.readFileSync(path.join(__dirname, 'aineisto.json'), 'utf8'));
+if (!files.length) { console.error('Käyttö: node testit/testaa.js tiedosto.ged [raportti.pdf taulukko.csv ...] [--paikat tulos.tsv]\nTesti ei sisällä aineistoa: anna omat tiedostosi komentorivillä.'); process.exit(2); }
+const AINEISTO = path.join(__dirname, 'aineisto.json');
+if (!fs.existsSync(AINEISTO)) { console.error('Kyläaineisto puuttuu: aja ensin projektikansiossa  python tyokalut/build.py --testidata  (kirjoittaa tiedoston testit/aineisto.json).'); process.exit(2); }
+const RAW = JSON.parse(fs.readFileSync(AINEISTO, 'utf8'));
 let t0 = Date.now();
 const A = SK.luo(RAW);
 console.log(`Aineisto ladattu ${Date.now() - t0} ms, kyliä ${A.ROWS.length}`);
