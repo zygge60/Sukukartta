@@ -21,6 +21,12 @@ Lisäksi luetaan tyokalut-kansiosta:
     lib/pdfjs/                 pdf.js (Mozilla) PDF-tiedostojen tekstin lukemiseen
     pohja.html                 käyttöliittymä
 
+ja aineisto-kansiosta Suomen ulkopuolisten paikkojen valmiiksi tiivistetyt aineistot (versiosta 0.17; jos
+tiedosto puuttuu, ohjelma toimii ilman sitä):
+    ruotsi.json      Ruotsin pitäjät ja kaupungit (Lantmäteriet) ja kylät (Riksarkivet, TORA), ks. ruotsi_aineisto.py
+    viabundus.json   Pohjois-Euroopan kaupungit ja kylät 1350–1650 (Viabundus), ks. viabundus_aineisto.py
+    kaupungit.json   Itämeren alueen nykyiset kaupungit ja Inkerin pitäjät (Wikidata)
+
 Tuottaa projektikansioon:
     sukukartta.html   ohjelma
     index.html        sama ohjelma GitHub Pagesia varten
@@ -47,7 +53,7 @@ LIBDIR = os.path.join(HERE, "lib")
 CSV_CANDIDATES = [os.path.join(ROOT, "aineisto", "Suomen_kylat_v1.csv"),
                   os.path.join(ROOT, "versio1.1", "Suomen_kylat_v1.csv")]
 DEFAULT_CSV = next((p for p in CSV_CANDIDATES if os.path.exists(p)), CSV_CANDIDATES[0])
-VERSION = "0.10.2"
+VERSION = "0.17"
 
 VCOLS = ["v1550", "v1600", "v1650", "v1700", "v1750", "v1800",
          "v1850", "v1900", "v1950", "v2000", "v2023"]
@@ -344,9 +350,22 @@ def main():
     if pdfjs is None:
         report.append("pdf.js puuttuu (tyokalut/lib/pdfjs) – PDF-tiedostojen luku ei ole käytössä")
         pdfjs, pdfjs_worker = "", ""
+    # Suomen ulkopuolisten paikkojen aineistot (0.17). Puuttuva tiedosto ei estä rakentamista.
+    ulko = []
+    for ph, nimi in (("/*__DATA_RUOTSI__*/", "ruotsi.json"), ("/*__DATA_VIABUNDUS__*/", "viabundus.json"),
+                     ("/*__DATA_KAUPUNGIT__*/", "kaupungit.json")):
+        path = os.path.join(ROOT, "aineisto", nimi)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as fh:
+                d = json.load(fh)
+            ulko.append((ph, json.dumps(d, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")))
+            report.append("%s: %d riviä" % (nimi, len(d.get("n") or d.get("k") or [])))
+        else:
+            ulko.append((ph, "null"))
+            report.append("%s puuttuu – nämä Suomen ulkopuoliset paikat jäävät kartalta" % nimi)
     for ph, val in (("/*__LEAFLET_CSS__*/", leaflet_css), ("/*__LEAFLET_JS__*/", leaflet_js),
                     ("/*__LOGIIKKA__*/", logic_js), ("/*__PDFJS__*/", pdfjs), ("/*__PDFJS_WORKER__*/", pdfjs_worker),
-                    ("/*__DATA__*/", data_js)):
+                    ("/*__DATA__*/", data_js), *ulko):
         if ph not in html:
             raise SystemExit("Pohjasta puuttuu paikka " + ph)
         html = html.replace(ph, val.replace("</script", "<\\/script"), 1)

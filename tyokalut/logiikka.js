@@ -331,14 +331,14 @@ function lueGedPvm(s) {
   return pvm(a.y, a.m, a.d, tark, s, b ? b.y : null);
 }
 // Suomen-, englannin- ja ruotsinkieliset sanalliset päivämäärät (Genin raportit). Palauttaa [pvm, loppuosa] tai null.
-function lueTekstiPvm(s) {
+function lueTekstiPvm0(s) {
   const t = s.trim();
   const fiKk = '(tammi|helmi|maalis|huhti|touko|kesä|heinä|elo|syys|loka|marras|joulu)kuu(?:ta|ssa|n)?';
   const enKk = '(' + KK_EN.join('|') + '|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec)\\.?';
   const kkNro = (nimi, lista) => { const f = fold(nimi); const i = lista.findIndex(k => f.startsWith(k.slice(0, 3))); return i >= 0 ? i + 1 : null; };
   const P = [
     [new RegExp(`^(noin|n\\.|ca\\.?|ennen|jälkeen)?\\s*(\\d{1,2})\\.\\s*${fiKk}\\s+(\\d{3,4})`, 'i'), m => pvm(+m[4], KK_FI.indexOf(fold(m[3])) + 1, +m[2], tarkFi(m[1]))],
-    [new RegExp(`^(noin|n\\.|ca\\.?|ennen)?\\s*${fiKk}\\s+(\\d{3,4})`, 'i'), m => pvm(+m[3], KK_FI.indexOf(fold(m[2])) + 1, null, tarkFi(m[1]))],
+    [new RegExp(`^(noin|n\\.|ca\\.?|ennen|jälkeen)?\\s*${fiKk}\\s+(\\d{3,4})`, 'i'), m => pvm(+m[3], KK_FI.indexOf(fold(m[2])) + 1, null, tarkFi(m[1]))],
     [/^(?:noin|n\.|ca\.?)\s+(\d{3,4})\s*[–-]\s*(\d{3,4})/i, m => pvm(+m[1], null, null, 'väli', '', +m[2])],
     [/^ennen\s+vuotta\s+(\d{3,4})/i, m => pvm(+m[1], null, null, 'ennen')],
     [/^vuoden\s+(\d{3,4})\s+jälkeen/i, m => pvm(+m[1], null, null, 'jälkeen')],
@@ -356,6 +356,51 @@ function lueTekstiPvm(s) {
     if (m) { const d = f(m); d.teksti = m[0].trim(); return [d, t.slice(m[0].length)]; }
   }
   return null;
+}
+// 0.17: Genin raporttien muut aikamääreet. Ilman tätä ne jäivät paikan nimeksi
+// ja vuosi puuttui: "noin ennen vuotta 1618", "noin vuoden 1620 jälkeen", "aikaisemmin kuin 2. kesäkuuta 1732",
+// "myöhemmin kuin 1. tammikuuta 1600", "päivämäärien 1577 ja 1635 välissä", "jälkeen helmikuu 1669", aikavälit
+// "n. 1567 – n. 1625" ja "7. maaliskuuta 1703 – 13. maaliskuuta 1703", vuodeton "25. maaliskuuta", ruotsinkieliset
+// "Död efter 1692", "Levde ännu 1614", sekä pilkun jälkeen toistettu aikamääre ("noin 1604, päivämäärien … välissä").
+const PVM_ALKU = /^(noin|n\.|ca\.?|c\.|circa|about|abt\.?|ennen|before|jälkeen|after|vuoden|päivämäärien|aikaisemmin kuin|myöhemmin kuin|död|levde|efter|före|senast|omkring|between|\d{1,2}\.\s*(tammi|helmi|maalis|huhti|touko|kesä|heinä|elo|syys|loka|marras|joulu)kuu|\d{3,4}(?!\d))/i;
+function lueTekstiPvm(s) {
+  const alku = String(s).trim();
+  let t = alku, tark = null, m;
+  const fiKk = '(tammi|helmi|maalis|huhti|touko|kesä|heinä|elo|syys|loka|marras|joulu)kuu(?:ta|ssa|n)?';
+  if ((m = /^päivämäärien\s+(.+?)\s+ja\s+(.+?)\s+välissä/i.exec(t))) {
+    const a = lueTekstiPvm0(m[1]), b = lueTekstiPvm0(m[2]);
+    if (a && b && a[0].vuosi != null) return jalkiosa(pvm(a[0].vuosi, a[0].kk, a[0].pv, 'väli', '', b[0].vuosi), t.slice(m[0].length), alku);
+  }
+  if ((m = /^(aikaisemmin kuin|myöhemmin kuin|död efter|död senast|död före|levde ännu|levde|efter|före|senast|omkring|cirka)\s+/i.exec(t))) {
+    const w = fold(m[1]);
+    tark = /^(aikaisemmin|död senast|död före|före|senast)/.test(w) ? 'ennen' : /^(omkring|cirka)/.test(w) ? 'noin' : 'jälkeen';
+    t = t.slice(m[0].length);
+  }
+  t = t.replace(/^(noin|n\.)\s+(?=ennen\s+vuotta|vuoden\s+\d)/i, '');
+  let r = lueTekstiPvm0(t);
+  if (!r && (m = new RegExp(`^(\\d{1,2})\\.\\s*${fiKk}(?=\\s*(,|;|$))`, 'i').exec(t))) r = [pvm(null, KK_FI.indexOf(fold(m[2])) + 1, +m[1], '', m[0]), t.slice(m[0].length)];
+  if (!r) return null;
+  let [d, loput] = r;
+  if (tark) d.tarkkuus = tark;
+  if ((m = /^\s*[–-]\s*/.exec(loput)) && d.vuosi != null) {
+    const e = lueTekstiPvm0(loput.slice(m[0].length));
+    if (e && e[0].vuosi != null) { d = pvm(d.vuosi, d.kk, d.pv, e[0].vuosi === d.vuosi && d.tarkkuus !== 'noin' ? d.tarkkuus : 'väli', '', e[0].vuosi === d.vuosi ? null : e[0].vuosi); loput = e[1]; }
+  }
+  return jalkiosa(d, loput, alku);
+}
+function jalkiosa(d, loput, alku) {
+  const m = /^\s*,\s*/.exec(loput);
+  if (m && PVM_ALKU.test(loput.slice(m[0].length))) { const e = lueTekstiPvm(loput.slice(m[0].length)); if (e) loput = e[1]; }
+  d.teksti = alku.slice(0, alku.length - loput.length).replace(/[,;\s–-]+$/, '').trim();
+  return [d, loput];
+}
+// 0.17: genetiivin vartalosta perusmuoto ("Oriveden" -> "orivede" -> "orivesi", "Lahdenkylä" -> "lahti")
+const GENETIIVI = [['vede', 'vesi'], ['lahde', 'lahti'], ['joe', 'joki'], ['mäe', 'mäki'], ['lamme', 'lampi'], ['kankaa', 'kangas'], ['selä', 'selkä'], ['ranna', 'ranta'], ['pello', 'pelto'], ['kummu', 'kumpu'], ['virra', 'virta']];
+function genetiiviPerusmuodot(v) {
+  const out = [];
+  for (const [a, b] of GENETIIVI) if (v.endsWith(a)) out.push(v.slice(0, -a.length) + b);
+  if (v.endsWith('e')) out.push(v.slice(0, -1) + 'i');
+  return out.filter(x => x.length >= 3 && x !== v);
 }
 function tarkFi(w) { w = fold(w || ''); return /^(noin|n\.|ca)/.test(w) ? 'noin' : w === 'ennen' ? 'ennen' : w === 'jälkeen' ? 'jälkeen' : ''; }
 function tarkEn(w) { w = fold(w || ''); return /^(circa|about|abt|c\.|ca)/.test(w) ? 'noin' : /^(before|bef)/.test(w) ? 'ennen' : /^(after|aft)/.test(w) ? 'jälkeen' : ''; }
@@ -1145,6 +1190,13 @@ function tiedostonLaji(L) {
   if (/^Genin /.test(L.muoto || '')) { out.laji = L.jalkipolvet ? 'jalki' : 'esi'; out.peruste = 'raportti'; return out; }
   if (out.muita && out.esi >= LAJI_RAJA * out.muita) out.laji = 'esi';
   else if (out.muita && out.jalki >= LAJI_RAJA * out.muita) out.laji = 'jalki';
+  else if (out.muita && out.jalki >= 0.5 * out.muita) {
+    // 0.17: jälkipolvitiedosto, jossa on myös jäsenten (puolisoiden) esivanhemmat, jotta
+    // esivanhempien näkymä toimii kenelle tahansa tiedoston henkilölle
+    const ylos = new Set(), q3 = [...jalk, ...puol];
+    while (q3.length) { const h = H.get(q3.pop()); if (!h) continue; for (const v of [h.isa, h.aiti]) if (v && H.has(v) && !ylos.has(v) && !jalk.has(v) && !puol.has(v)) { ylos.add(v); q3.push(v); } }
+    if (out.jalki + ylos.size >= LAJI_RAJA * out.muita) { out.laji = 'jalki'; out.esivanhempia = ylos.size; }
+  }
   return out;
 }
 /**
@@ -1314,6 +1366,19 @@ function erotaLaani(s) {
 const ULKOMAAT = new Map();
 const ULKOALUEET = new Map();
 const ULKOPAIKAT = new Map();
+const ULKOPAIKAT_LISA = [
+  ['Uppsala', 'Ruotsi', 'uppsala', 'upsala'], ['Västerås', 'Ruotsi', 'västerås', 'westerås'], ['Norrköping', 'Ruotsi', 'norrköping'], ['Linköping', 'Ruotsi', 'linköping'],
+  ['Örebro', 'Ruotsi', 'örebro'], ['Gävle', 'Ruotsi', 'gävle', 'gefle'], ['Falun', 'Ruotsi', 'falun', 'kopparberget', 'stora kopparberg'], ['Hudiksvall', 'Ruotsi', 'hudiksvall'],
+  ['Sundsvall', 'Ruotsi', 'sundsvall'], ['Härnösand', 'Ruotsi', 'härnösand', 'hernösand'], ['Umeå', 'Ruotsi', 'umeå'], ['Luleå', 'Ruotsi', 'luleå'], ['Piteå', 'Ruotsi', 'piteå'],
+  ['Skellefteå', 'Ruotsi', 'skellefteå'], ['Karlskrona', 'Ruotsi', 'karlskrona', 'carlskrona'], ['Malmö', 'Ruotsi', 'malmö'], ['Lund', 'Ruotsi', 'lund'], ['Visby', 'Ruotsi', 'visby', 'wisby'],
+  ['Nyköping', 'Ruotsi', 'nyköping'], ['Eskilstuna', 'Ruotsi', 'eskilstuna'], ['Karlstad', 'Ruotsi', 'karlstad', 'carlstad'],
+  ['Filipstad', 'Ruotsi', 'filipstad', 'philipstad'], ['Hedemora', 'Ruotsi', 'hedemora'], ['Söderhamn', 'Ruotsi', 'söderhamn'], ['Helsingborg', 'Ruotsi', 'helsingborg', 'hälsingborg'],
+  ['Strängnäs', 'Ruotsi', 'strängnäs'], ['Sigtuna', 'Ruotsi', 'sigtuna'], ['Enköping', 'Ruotsi', 'enköping'], ['Arboga', 'Ruotsi', 'arboga'], ['Köping', 'Ruotsi', 'köping'],
+  ['Vadstena', 'Ruotsi', 'vadstena'], ['Dalarö', 'Ruotsi', 'dalarö'], ['Njurunda', 'Ruotsi', 'njurunda'], ['Jönköping', 'Ruotsi', 'jönköping'], 
+  ['Halmstad', 'Ruotsi', 'halmstad'], ['Kristianstad', 'Ruotsi', 'kristianstad', 'christianstad'], ['Söderköping', 'Ruotsi', 'söderköping'], ['Norrtälje', 'Ruotsi', 'norrtälje'],
+  ['Lübeck', 'Saksa', 'lübeck', 'lyypekki'], ['Hampuri', 'Saksa', 'hamburg', 'hampuri'], ['Rostock', 'Saksa', 'rostock'], ['Stralsund', 'Saksa', 'stralsund'], ['Wismar', 'Saksa', 'wismar'],
+  ['Greifswald', 'Saksa', 'greifswald'], ['Schwerin', 'Saksa', 'schwerin'], ['Bremen', 'Saksa', 'bremen'], ['Danzig', 'Puola', 'danzig', 'gdańsk', 'gdansk'],
+  ['Königsberg', 'Venäjä', 'königsberg', 'kaliningrad'], ['Kööpenhamina', 'Tanska', 'helsingør', 'helsingör'], ['Amsterdam', 'Alankomaat', 'amsterdam']];
 (() => {
   const maa = (laji, nimi, ...ss) => ss.forEach(x => ULKOMAAT.set(fold(x), { laji, nimi }));
   maa('venaja', 'Venäjä', 'venäjä', 'russia', 'ryssland', 'russland', 'russie', 'rossija', 'россия', 'russian federation', 'venäjän federaatio', 'neuvostoliitto', 'soviet union', 'ussr', 'sovjetunionen', 'neuvosto-venäjä', 'sowjetunion');
@@ -1373,6 +1438,14 @@ const ULKOPAIKAT = new Map();
   paikka('Berliini', 'Saksa', 'berliini', 'berlin');
   paikka('Lontoo', 'Iso-Britannia', 'lontoo', 'london');
   paikka('New York', 'Yhdysvallat', 'new york city', 'brooklyn', 'manhattan');
+  // 0.17: Ruotsin kaupunkeja ja pitäjiä sekä Itämeren alueen kaupunkeja, jotka esiintyvät suomalaisissa
+  // sukupuissa (Genin esivanhempiraportit). Mukana vain nimet, jotka eivät ole suomalaisia kylännimiä (tarkistettu).
+  for (const x of ULKOPAIKAT_LISA) paikka(x[0], x[1], ...x.slice(2));
+  alue('ulko', 'Saksa', 'Saksa', 'pommern', 'pomerania', 'svenska pommern', 'swedish pomerania', 'ruotsin pommeri', 'pommeri', 'mecklenburg', 'meklenburg', 'holstein', 'schleswig', 'schleswig-holstein', 'brandenburg', 'wagrien', 'westfalen', 'sachsen', 'saxony', 'bayern', 'bavaria');
+  alue('ulko', 'Latvia', 'Latvia', 'kurland', 'courland', 'kuurinmaa', 'kurzeme');
+  alue('ulko', 'Baltia', 'Baltia', 'baltikum', 'baltia', 'baltic', 'the baltics', 'baltic states');
+  alue('ulko', 'Tšekki', 'Tšekki', 'bohemia', 'kingdom of bohemia', 'böhmen');
+  alue('ulko', 'Belgia', 'Belgia', 'flanders', 'flandern', 'flandria');
 })();
 const LAANIT_SV = new Set(['nyland', 'nylands', 'åbo', 'åbo och björneborg', 'åbo och björneborgs', 'tavastehus', 'tavastehus', 'viborg', 'viborgs', 's:t michel', 's:t michels', 'kuopio', 'vasa', 'uleåborg', 'uleåborgs', 'kymmenegård', 'kymmenegårds', 'österbotten', 'savolax', 'karelen', 'tavastland', 'satakunda', 'egentliga finland', 'kexholm', 'kexholms', 'nyslott', 'nyslotts', 'kajaneborg', 'kajaneborgs', 'savolax och kymmenegård', 'savolax och kymmenegårds']);
 // Suomen lääni tai maakunta (myös ruotsinkielinen "Vasa län", "Österbotten")
@@ -1399,11 +1472,331 @@ const TYYPPISANAT = new Set(['torppa', 'torp', 'torpet', 'torppari', 'rusthålli
 const KK_SANAT = /^(kirkonkylä|kirkonk\.?|kk|kyrkoby|kyrkbyn|kirkonkylässä|kirkkokylä)$/;
 const ETULIITTEET = /^(iso|vähä|suur|pikku|lill|stor|rinta|mäki|ala|yli|keski|ylä|lilla|stora|övre|öfre|nedre|västra|väster|wester|vester|östra|öster|norra|södra|länsi|itä|pohjois|etelä|uusi|vanha|nya|gamla)[-\s]?(.{3,})$/;
 
-function luo(RAW) {
+function luo(RAW, SE, VB, KP) {   // 0.17: SE = Ruotsin pitäjät ja kylät, VB = Viabundus, KP = Wikidatan kaupungit (valinnaisia)
   const P = RAW.p, PA = RAW.pa;
   const KEYS = PA.k, KNAMES = PA.n.map(n => n.replace(/ ([A-ZÅÄÖ][a-zåäö]{0,2}l)\.$/, ' $1')), KIDX = new Map(KEYS.map((k, i) => [k, i]));
   const TOWNS = new Map((RAW.kau || []).map(([n, lat, lon]) => [fold(n), { nimi: n, lat, lon }]));
   const AL = new Map(Object.entries(RAW.al || {}));
+  // 0.17: puuttuvat pitäjien rinnakkaisnimet (Kuusjärvi nimettiin Outokummuksi 1968, Turtola = Pello)
+  const VANHAT_NIMET = new Set();
+  for (const [a, b] of [['kuusjärvi', 'outokumpu'], ['kuusjärven pitäjä', 'outokumpu'], ['turtola', 'pello'], ['ruokolax', 'ruokolahti']]) if (!AL.has(a)) { AL.set(a, b); VANHAT_NIMET.add(a); }
+  /* ---------------- 0.17: Ruotsin pitäjät ja kylät ----------------
+     Suomen ulkopuoliseksi (Ruotsi) tunnistettu paikka sijoitetaan kartalle, jos sen pitäjä tai kaupunki löytyy
+     Lantmäteriet-aineistosta (CC0) ja kylä Riksarkivetin TORA-rekisterin vanhimpien karttojen kylistä (CC BY 4.0).
+     Haku tehdään vain, kun paikka on jo todettu ruotsalaiseksi: samannimisiä kyliä ja pitäjiä on myös Suomessa. */
+  const SE_ALUEET = new Map(), SE_KIRJ = {};
+  {
+    const a = (nimi, lat, lon, kirj, ...al) => { const o = { nimi, lat, lon }; for (const x of [nimi, ...al]) SE_ALUEET.set(fold(x), o); for (const k of kirj) SE_KIRJ[k] = o; };
+    a('Skåne', 55.95, 13.55, ['M', 'L'], 'scania', 'skåne län', 'skåne county', 'skane', 'skane county', 'malmöhus län', 'malmöhus', 'malmöhus county', 'kristianstads län', 'kristianstad county');
+    a('Blekinge', 56.25, 15.2, ['K'], 'blekinge län', 'blekinge county');
+    a('Halland', 56.85, 12.75, ['N'], 'hallands län', 'halland county');
+    a('Småland', 57.2, 14.9, [], 'smaland');
+    a('Jönköpings län', 57.55, 14.35, ['F'], 'jönköping county', 'jonkoping county', 'jönköpings lan');
+    a('Kronobergs län', 56.8, 14.6, ['G'], 'kronoberg county');
+    a('Kalmar län', 57.25, 16.2, ['H'], 'kalmar county');
+    a('Öland', 56.75, 16.65, []);
+    a('Gotland', 57.5, 18.55, ['I'], 'gotlands län', 'gotland county', 'gotland län');
+    a('Östergötland', 58.35, 15.6, ['E'], 'östergötlands län', 'östergötland county', 'ostergotland');
+    a('Västergötland', 58.15, 13.3, [], 'västergötaland', 'vastergotland', 'västra götalands län', 'västra götaland county', 'vastra gotaland county', 'västra götaland');
+    a('Skaraborgs län', 58.35, 13.75, ['R'], 'skaraborg', 'skaraborg län', 'skaraborg county');
+    a('Älvsborgs län', 57.95, 12.55, ['P'], 'älvsborg county');
+    a('Bohuslän', 58.4, 11.65, ['O'], 'göteborgs och bohus län', 'göteborg och bohus län', 'gothenburg and bohus county');
+    a('Dalsland', 58.85, 12.25, []);
+    a('Värmland', 59.85, 13.15, ['S'], 'varmland', 'värmlands län', 'värmland county', 'varmland county');
+    a('Närke', 59.2, 15.05, [], 'narke', 'nerike');
+    a('Örebro län', 59.45, 15.05, ['T'], 'örebro county', 'orebro county');
+    a('Södermanland', 59.1, 16.75, ['D'], 'södermanlands län', 'södermanland county', 'sodermanland', 'sörmland');
+    a('Uppland', 59.95, 17.95, [], 'upland');
+    a('Stockholms län', 59.45, 18.2, ['AB'], 'stockholm county', 'stockhom county', 'stockholms lan');
+    a('Uppsala län', 60.05, 17.55, ['C'], 'uppsala county');
+    a('Västmanland', 59.75, 16.15, ['U'], 'västmanlands län', 'västmanland county', 'vastmanland');
+    a('Dalarna', 61.0, 14.65, ['W'], 'dalarne', 'dalarnas län', 'dalarna county', 'kopparbergs län', 'stora kopparbergs län');
+    a('Gästrikland', 60.6, 16.6, [], 'gastrikland');
+    a('Hälsingland', 61.65, 16.4, [], 'halsingland');
+    a('Gävleborgs län', 61.3, 16.3, ['X'], 'gävleborg', 'gävleborg county', 'gavleborg county', 'gävleborgs lan');
+    a('Härjedalen', 62.25, 13.5, []);
+    a('Jämtland', 63.25, 14.3, ['Z'], 'jämtlands län', 'jämtland county', 'jamtland');
+    a('Medelpad', 62.45, 16.6, []);
+    a('Ångermanland', 63.45, 17.6, [], 'angermanland');
+    a('Västernorrlands län', 63.0, 17.3, ['Y'], 'västernorrland county', 'västernorrland');
+    a('Västerbotten', 64.55, 20.1, ['AC'], 'västerbottens län', 'västerbotten county', 'vasterbotten');
+    a('Norrbotten', 66.2, 22.6, ['BD'], 'norrbottens län', 'norrbotten county');
+    a('Lappland', 66.5, 18.0, [], 'lapland', 'lappmarken');
+  }
+  const SE_OK = !!(SE && SE.p && SE.k);
+  const SEP = SE_OK ? SE.p.map(([koodi, nimi, typ, lat, lon, mk], i) => ({ i, koodi, nimi, typ, lat, lon, maakunta: mk >= 0 ? SE.mk[mk] : '' })) : [];
+  const SEK = SE_OK ? SE.k.map(([id, nimi, pi, lat, lon, tark, tp, muut]) => ({ id, nimi, pi, lat, lon, tark, toraPitaja: SE.tp[tp], muut: muut ? muut.split('|') : [] })) : [];
+  const sePuhdas = s => fold(s).replace(/[.]/g, '').replace(/^s:t\s*/, 'sankt ').replace(/^st\s+/, 'sankt ').replace(/\s+/g, ' ').trim();
+  const SE_PN = new Map(), SE_PF = new Map(), SE_KP = new Map(), SE_KN = new Map();
+  const seLisaa = (m, k, v) => { if (!k) return; let a = m.get(k); if (!a) m.set(k, a = []); if (!a.includes(v)) a.push(v); };
+  for (const p of SEP) {
+    const f = sePuhdas(p.nimi);
+    seLisaa(SE_PN, f, p.i); seLisaa(SE_PF, fuzzyKey(f), p.i);
+    // "Västerås domkyrkoförsamling", "Stora Malms" ym.: myös ilman jälkiosaa
+    const lyh = f.replace(/\s+(domkyrkoförsamling|domkyrkoförs|stadsförsamling|landsförsamling|församling|socken)$/, '');
+    if (lyh !== f) { seLisaa(SE_PN, lyh, p.i); seLisaa(SE_PF, fuzzyKey(lyh), p.i); }
+  }
+  for (const k of SEK) for (const n of [k.nimi, ...k.muut]) {
+    const f = sePuhdas(n);
+    if (k.pi >= 0) { let m = SE_KP.get(k.pi); if (!m) SE_KP.set(k.pi, m = new Map()); seLisaa(m, f, k); seLisaa(m, fuzzyKey(f), k); }
+    seLisaa(SE_KN, f, k);
+  }
+  const seEt = (a, b, c, d) => { const r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) / 2 * r), y = (c - a) * r; return Math.sqrt(x * x + y * y) * 6371; };
+  // Tukholman kaupunkiseurakunnat ja kaupunginosat: sijoitetaan Tukholmaan
+  const SE_STHLM = /^(jakob|jakobs|sankt jakob|jakob och johannes|klara|sankta klara|maria|maria magdalena|katarina|ulrika eleonora|kungsholm|kungsholmen|hedvig eleonora|adolf fredrik|johannes|sankt johannes|storkyrko|storkyrkoförsamlingen|nikolai|sankt nikolai|ladugårdslandet|östermalm|södermalm|norrmalm|gamla stan|staden mellan broarna|tyska|tyska församlingen|finska församlingen|skeppsholmen|gustav vasa|oscar|engelbrekt|matteus)$/;
+  // Suomenkieliset ja englanninkieliset nimet Ruotsin kaupungeille
+  const SE_EKSO = new Map([['tukholma', 'Stockholm'], ['haaparanta', 'Haparanda'], ['kiiruna', 'Kiruna'], ['uumaja', 'Umeå'], ['luulaja', 'Luleå'], ['piitime', 'Piteå'],
+    ['kaaresuvanto', 'Karesuando'], ['gothenburg', 'Göteborg'], ['gotenburg', 'Göteborg'], ['goteborg', 'Göteborg'], ['upsala', 'Uppsala'], ['norrkoping', 'Norrköping'], ['vasteras', 'Västerås']]);
+  const SE_MAAT = /^(sweden|sverige|ruotsi|schweden|suède|swedish empire|norge|norway|norja|noreg)$/;
+  const SE_KYLAPAATE = /\s+(by|byn|gård|gården|gard|garden|säteri|sateri|mellangård|prästgård|prästgårde|bruk|slott|castle|hemman|socken)$/;
+  // Pitäjäehdokkaat merkinnän osalle: tarkka nimi, sitten kirjoitusasun normalisointi
+  function sePitajaEhd(s) {
+    let f = sePuhdas(s);
+    const lfs = /\s(lfs|landsförsamling|landsförs|landsforsamling)$/.test(f), sn = /\s(sn|socken|församling|forsamling|förs|fs)$/.test(f);
+    f = f.replace(/\s+(lfs|landsförsamling|landsförs|landsforsamling|sn|socken|församling|forsamling|förs|fs|domkyrkoförsamling|domkyrkoförs|domkyrkoförsamlingen|stadsförsamling|municipality|kommun|stad|city)$/, '').trim();
+    const v = [f]; if (sn && /s$/.test(f)) v.push(f.slice(0, -1));
+    let ids = [...new Set(v.flatMap(x => SE_PN.get(x) || []))], sumea = false;
+    if (!ids.length && f.length >= 5) { ids = [...new Set(v.flatMap(x => SE_PF.get(fuzzyKey(x)) || []))]; sumea = ids.length > 0; }
+    // "Fågelås" ~ "Södra Fågelås": ilman ilmansuunta- tai kokoetuliitettä, jos tällainen pitäjä on vain yksi
+    if (!ids.length && f.length >= 4) { const e = SEP.filter(p => new RegExp('^(norra|södra|västra|östra|stora|lilla|övre|nedre) ' + f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$').test(sePuhdas(p.nimi))); if (e.length === 1) { ids = [e[0].i]; sumea = true; } }
+    // Kaupunki ja samanniminen maaseurakunta (Umeå, Gävle): ilman lfs-merkintää kaupunki, muuten maaseurakunta
+    if (ids.some(i => SEP[i].typ === 2) && ids.some(i => SEP[i].typ === 1)) {
+      const pois = lfs || sn ? 2 : 1, jaa = 3 - pois;
+      ids = ids.filter(i => SEP[i].typ !== pois || !ids.some(j => SEP[j].typ === jaa && seEt(SEP[i].lat, SEP[i].lon, SEP[j].lat, SEP[j].lon) < 30));
+    }
+    return { ids, sumea };
+  }
+  const seOmaNimi = (s, pi) => { const f = sePuhdas(s).replace(/\s+(kommun|municipality|stad|city|lfs|landsförsamling|sn|socken|församling|fs)$/, ''); const p = sePuhdas(SEP[pi].nimi); return f === p || (f.length >= 5 && fuzzyKey(f) === fuzzyKey(p)); };
+  function seKylaPitajassa(s, pi) {
+    const m = SE_KP.get(pi); if (!m) return [];
+    const f = sePuhdas(s), f2 = f.replace(SE_KYLAPAATE, '').trim();
+    for (const x of [f, f2]) { if (x.length < 2) continue; const h = m.get(x); if (h) return h; }
+    for (const x of [f, f2]) { if (x.length < 4) continue; const h = m.get(fuzzyKey(x)); if (h) return h; }
+    return [];
+  }
+  function ruotsiSijainti(paikka) {
+    if (!SE_OK || !paikka) return null;
+    const raw = [...(paikka.osat || []), paikka.pitaja, paikka.maa].filter(Boolean);
+    let alue = null, norja = false;
+    const osat = [], alt = [];
+    for (let s of raw) {
+      s = String(s).replace(/\s*\(([A-Z]{1,2})\)\s*/g, (m, l) => { if (SE_KIRJ[l] && !alue) alue = SE_KIRJ[l]; return ' '; }).replace(/\s+/g, ' ').trim();
+      // Muut sulkeet ("(Annan uppgift 1637)") ja lainausmerkeissä oleva vapaa teksti eivät ole paikannimiä; "Gefle (Gävle)": sulkeissa rinnakkaisnimi
+      const sulk = (s.match(/\(([^()]{3,40})\)/) || [])[1];
+      s = s.replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!s || /^["“]/.test(s) || /^\d[\d\s]*$/.test(s)) continue;
+      const f = fold(s);
+      if (SE_MAAT.test(f)) { if (/^(norge|norway|norja|noreg)$/.test(f)) norja = true; continue; }
+      if (/^[A-Z]{1,2}$/.test(s) && SE_KIRJ[s]) { alue = alue || SE_KIRJ[s]; continue; }
+      const a = SE_ALUEET.get(f) || SE_ALUEET.get(f.replace(/\s+(county|län|lan)$/, '')) || SE_ALUEET.get(f.replace(/\s+\(?[a-z]{1,2}\)?$/, ''));
+      if (a) { alue = alue || a; continue; }
+      osat.push(s); alt.push(sulk && !/\d/.test(sulk) ? sulk.trim() : null);
+    }
+    // Norjaksi merkitty paikka (Jämtland ja Härjedalen ennen 1645, Bohuslän ennen 1658) haetaan vain, jos merkinnässä on Ruotsin maakunta
+    if (norja && !alue) return null;
+    if (!osat.length) return null;
+    const sthlm = (alue && alue.nimi === 'Stockholms län') || osat.some(s => fold(s) === 'stockholm');
+    const C = osat.map((s, i) => {
+      let c = sePitajaEhd(s);
+      if (!c.ids.length && alt[i]) c = sePitajaEhd(alt[i]);
+      if (!c.ids.length || c.sumea) { const e = SE_EKSO.get(sePuhdas(s)) || (ULKOPAIKAT.get(fold(s)) || {}).alue === 'Ruotsi' && ULKOPAIKAT.get(fold(s)).nimi; if (e) c = sePitajaEhd(e); }
+      if (!c.ids.length && sthlm && SE_STHLM.test(sePuhdas(s))) c = sePitajaEhd('Stockholm');
+      return c;
+    });
+    const lahin = (ids, lat, lon) => ids.slice().sort((x, y) => seEt(SEP[x].lat, SEP[x].lon, lat, lon) - seEt(SEP[y].lat, SEP[y].lon, lat, lon));
+    let valinta = null, perusteet = [];
+    for (let a = 0; a < osat.length && !valinta; a++) {
+      let ehd = C[a].ids;
+      if (!ehd.length) continue;
+      if (C[a].sumea && !alue && !osat.slice(a + 1).some((_, k) => C[a + 1 + k].ids.length)) {
+        const f = sePuhdas(osat[a]); ehd = ehd.filter(i => lev(f, sePuhdas(SEP[i].nimi), 2) <= 1);
+        if (!ehd.length) continue;
+      }
+      // Osa voi olla kylä myöhemmin mainitussa pitäjässä ("Ekeby, Kumla"): silloin pitäjä on myöhempi osa
+      let kylaMyoh = false;
+      for (let b = a + 1; b < osat.length && !kylaMyoh; b++) for (const j of C[b].ids) if (!seOmaNimi(osat[a], j) && seKylaPitajassa(osat[a], j).length) { kylaMyoh = true; break; }
+      if (kylaMyoh) continue;
+      // Myöhemmät osat (kunta, kaupunki) rajaavat samannimiset pitäjät: niiden pitää olla lähellä toisiaan
+      const myoh = []; for (let b = a + 1; b < osat.length; b++) if (C[b].ids.length) myoh.push(C[b].ids);
+      if (myoh.length) {
+        const ok = ehd.filter(i => myoh.some(L => L.some(j => seEt(SEP[i].lat, SEP[i].lon, SEP[j].lat, SEP[j].lon) < 35)));
+        if (!ok.length) continue;
+        if (ok.length < ehd.length) perusteet.push('samannimisistä valittu muiden merkinnän nimien perusteella');
+        ehd = ok;
+      }
+      if (ehd.length > 1) {
+        const vk = ehd.filter(i => osat.slice(0, a).some(s => seKylaPitajassa(s, i).length));
+        if (vk.length === 1) { ehd = vk; perusteet.push('samannimisistä valittu se, jossa merkinnän kylä on'); }
+      }
+      if (alue) {
+        const ok = ehd.filter(i => seEt(SEP[i].lat, SEP[i].lon, alue.lat, alue.lon) < 260);
+        if (!ok.length) continue;
+        if (ok.length > 1) { ehd = [lahin(ok, alue.lat, alue.lon)[0]]; perusteet.push(`samannimisistä valittu lähin alueeseen ${alue.nimi}`); }
+        else ehd = ok;
+      }
+      if (ehd.length > 1 && myoh.length) { const j = myoh[0][0]; ehd = [lahin(ehd, SEP[j].lat, SEP[j].lon)[0]]; }
+      if (ehd.length > 1) return { monitulkintainen: true, nimi: osat[a], ehdokkaat: ehd.map(i => SEP[i]) };
+      valinta = { p: SEP[ehd[0]], osa: a, sumea: C[a].sumea };
+    }
+    // Kylä valitun pitäjän sisältä: lähinnä pitäjää olevasta osasta alkaen
+    if (valinta) {
+      for (let a = valinta.osa - 1; a >= 0; a--) {
+        if (seOmaNimi(osat[a], valinta.p.i)) continue;
+        const h = seKylaPitajassa(osat[a], valinta.p.i);
+        if (!h.length) continue;
+        const k = h.slice().sort((x, y) => x.tark - y.tark)[0];
+        return { taso: 'kyla', kyla: k, pitaja: valinta.p, nimi: k.nimi, id: k.id, lat: k.lat, lon: k.lon, tark: k.tark, osa: osat[a], pitajaOsa: osat[valinta.osa],
+          useita: h.length > 1, sumea: valinta.sumea, perusteet };
+      }
+      return { taso: 'pitaja', pitaja: valinta.p, nimi: valinta.p.nimi, id: valinta.p.koodi, lat: valinta.p.lat, lon: valinta.p.lon, pitajaOsa: osat[valinta.osa],
+        sumea: valinta.sumea, perusteet, kylaOsat: osat.slice(0, valinta.osa) };
+    }
+    // Ei pitäjää: kylä kelpaa, jos maakunta on merkitty ja maakunnan alueella on vain yksi samanniminen kylä
+    if (alue) for (const s of osat) {
+      const f = sePuhdas(s), f2 = f.replace(SE_KYLAPAATE, '').trim();
+      const h = [...new Set([...(SE_KN.get(f) || []), ...(SE_KN.get(f2) || [])])].filter(k => seEt(k.lat, k.lon, alue.lat, alue.lon) < 150);
+      if (h.length === 1) { const k = h[0]; return { taso: 'kyla', kyla: k, pitaja: k.pi >= 0 ? SEP[k.pi] : null, nimi: k.nimi, id: k.id, lat: k.lat, lon: k.lon, tark: k.tark, osa: s,
+        eiPitajaa: true, perusteet: [`pitäjää ei ole merkinnässä; alueella ${alue.nimi} on vain yksi tämänniminen kylä`] }; }
+    }
+    return null;
+  }
+  const SE_TARK = ['korkea', 'keskitaso', 'matala'];
+  function ruotsiSelitys(se) {
+    if (se.taso === 'kyla') {
+      const pn = se.pitaja ? se.pitaja.nimi : se.kyla.toraPitaja;
+      return `Paikka on Ruotsissa: kylä ${se.nimi} (${pn}). Kylän sijainti on Riksarkivetin TORA-rekisteristä (vanhimmat maanmittauskartat 1630–1655), sijainnin tarkkuus ${SE_TARK[se.tark]}, TORA ${se.id}.` +
+        (se.useita ? ' Pitäjässä on useampi samanniminen kylä tai tila; valittu tarkimmin paikannettu.' : '') + (se.perusteet.length ? ' ' + se.perusteet.join('; ') + '.' : '');
+    }
+    return `Paikka on Ruotsissa: ${se.pitaja.typ === 2 ? 'kaupunki' : 'pitäjä'} ${se.nimi}. Tapahtumat on sijoitettu ${se.pitaja.typ === 2 ? 'kaupungin' : 'pitäjän'} alueen keskipisteeseen (Lantmäteriet).` +
+      (se.kylaOsat && se.kylaOsat.length ? ` Kylää ${se.kylaOsat.map(s => `"${s}"`).join(', ')} ei löytynyt Riksarkivetin kylistä (ne kattavat noin puolet Ruotsin vanhoista kylistä).` : '') +
+      (se.sumea ? ` Nimi "${se.pitajaOsa}" on tulkittu kirjoitusasun perusteella.` : '') + (se.perusteet.length ? ' ' + se.perusteet.join('; ') + '.' : '');
+  }
+  /* ---------------- 0.17: Viabundus (Pohjois-Euroopan kaupungit ja kylät 1350–1650) ----------------
+     Suomen ulkopuoliseksi tunnistettu paikka (Viro, Latvia, Saksa, Tanska, Puola …) sijoitetaan Viabundus-aineiston
+     kaupunkiin tai kylään, jos nimi löytyy merkinnän maan alueelta (nykyiset rajat, historialliset naapurit mukana). */
+  const VB_OK = !!((VB && VB.n) || (KP && KP.n));
+  const VBN = VB && VB.n ? VB.n.map(([id, nimi, ci, lat, lon, liput, alku, loppu, wd, muut], i) => ({ i, id, nimi, maa: VB.mk[ci], lat, lon, kaupunki: !!(liput & 2), alku, loppu, wd, muut: muut ? muut.split('|') : [], lahde: 'viabundus' })) : [];
+  // 0.17: Itämeren alueen nykyiset kaupungit, joita Viabundus ei kata (Pietari, Petroskoi, Oslo, Kaunas …), Wikidatasta (CC0)
+  if (KP && KP.n) for (const [wd, nimi, maa, lat, lon, asukkaita, muut, laji] of KP.n) VBN.push({ i: VBN.length, id: wd, nimi, maa, lat, lon, kaupunki: laji !== 'inkeri', inkeri: laji === 'inkeri', wd, asukkaita, muut: muut ? muut.split('|') : [], lahde: 'wikidata' });   // 0.17: Inkerin pitäjät
+  const VB_IDX = new Map(), VB_FZ = new Map();
+  const vbPuhdas = s => fold(s).replace(/ß/g, 'ss').replace(/^(st|sankt|s|saint|sv)\.?\s+/, 'sankt ').replace(/[.]/g, '').replace(/\s+/g, ' ').trim();
+  // "Naumburg (Saale)": myös ilman sulkeissa olevaa tarkennetta, jotta samannimiset paikat tunnistetaan monitulkintaisiksi
+  for (const n of VBN) for (const x of [n.nimi, ...n.muut]) for (const f of new Set([vbPuhdas(x), vbPuhdas(x.replace(/\s*\(.*?\)\s*/g, ' '))])) { if (f.length < 2) continue; seLisaa(VB_IDX, f, n); if (f.length >= 4) seLisaa(VB_FZ, fuzzyKey(f), n); }
+  // Merkinnän maa -> sallitut nykyiset maat (historialliset rajat: Liivinmaa, Preussi, Schleswig, Venäjän keisarikunta …)
+  const VB_MAAT = { Viro: ['EE', 'LV'], Latvia: ['LV', 'EE'], Baltia: ['EE', 'LV', 'LT'], Liettua: ['LT', 'PL', 'BY', 'RU'], Puola: ['PL', 'LT', 'BY', 'UA', 'DE'],
+    Saksa: ['DE', 'PL', 'RU', 'LT', 'DK'], Tanska: ['DK', 'DE', 'SE'], Norja: ['NO', 'SE'], 'Venäjä': ['RU', 'EE', 'LV', 'LT'], Alankomaat: ['NL', 'BE'],
+    Belgia: ['BE', 'NL'], Ruotsi: ['SE'], 'Tšekki': ['CZ'], 'Itävalta': ['AT'], Sveitsi: ['CH'] };
+  const VB_MAANIMI = { EE: 'Viro', LV: 'Latvia', LT: 'Liettua', PL: 'Puola', DE: 'Saksa', DK: 'Tanska', SE: 'Ruotsi', NO: 'Norja', RU: 'Venäjä', BY: 'Valko-Venäjä', UA: 'Ukraina',
+    NL: 'Alankomaat', BE: 'Belgia', CZ: 'Tšekki', AT: 'Itävalta', CH: 'Sveitsi', FR: 'Ranska', LU: 'Luxemburg' };
+  const VB_ALUEET = new Map(), VB_ALUE_PAATE = new Map();
+  {
+    const a = (lat, lon, ...al) => { for (const x of al) VB_ALUEET.set(fold(x), { nimi: al[0], lat, lon }); };
+    a(53.9, 14.2, 'Pommern', 'pomerania', 'pommeri', 'svenska pommern', 'swedish pomerania', 'ruotsin pommeri', 'vorpommern', 'hinterpommern', 'pomorze');
+    a(53.7, 12.0, 'Mecklenburg', 'meklenburg', 'mecklenburg-schwerin', 'mecklenburg-vorpommern');
+    a(54.1, 10.0, 'Holstein', 'schleswig-holstein'); a(54.6, 9.3, 'Schleswig', 'slesvig', 'sønderjylland');
+    a(52.5, 13.3, 'Brandenburg', 'mark brandenburg'); a(51.8, 7.9, 'Westfalen', 'westphalia'); a(51.0, 13.2, 'Sachsen', 'saxony');
+    a(52.5, 9.7, 'Provinz Hannover', 'königreich hannover', 'kingdom of hanover', 'niedersachsen', 'lower saxony'); a(53.1, 8.2, 'Herzogtum Oldenburg', 'oldenburger land', 'grand duchy of oldenburg'); a(53.4, 7.3, 'Ostfriesland', 'east frisia', 'friesland');
+    a(53.5, 10.6, 'Sachsen-Lauenburg', 'herzogtum lauenburg', 'kreis herzogtum lauenburg'); a(48.9, 11.5, 'Bayern', 'bavaria');
+    a(54.5, 21.0, 'Ostpreußen', 'ostpreussen', 'east prussia', 'itä-preussi'); a(53.7, 18.8, 'Westpreußen', 'westpreussen', 'west prussia', 'länsi-preussi');
+    a(56.8, 22.3, 'Kurland', 'courland', 'kuurinmaa', 'kurzeme', 'kurzemes'); a(57.3, 25.5, 'Livland', 'livonia', 'liivinmaa', 'vidzeme'); a(56.4, 25.5, 'Zemgale', 'semgallen'); a(56.4, 27.3, 'Latgale', 'lettgallen');
+    a(59.3, 24.8, 'Harjumaa', 'harju', 'harrien'); a(59.2, 26.5, 'Virumaa', 'ida-virumaa', 'lääne-virumaa', 'wierland', 'wirland'); a(58.9, 23.8, 'Läänemaa', 'wiek');
+    a(58.4, 22.5, 'Saaremaa', 'ösel', 'oesel'); a(58.9, 22.6, 'Hiiumaa', 'dagö'); a(58.4, 26.7, 'Tartumaa', 'dorpat kreis'); a(58.4, 24.5, 'Pärnumaa', 'pernau kreis');
+    a(58.3, 25.6, 'Viljandimaa', 'fellin kreis'); a(58.9, 25.6, 'Järvamaa', 'jerwen'); a(59.6, 29.5, 'Inkeri', 'ingermanland', 'ingria', 'inkerinmaa'); a(59.8, 30.6, 'Leningradin alue', 'leningrad oblast', 'leningradskaya oblast', 'ленинградская область', 'leningradin lääni', 'pietarin kuvernementti', 'saint petersburg governorate', 'st. petersburg governorate');
+    a(68.0, 33.2, 'Murmanskin alue', 'murmansk oblast', 'мурманская область'); a(63.0, 33.0, 'Karjalan tasavalta', 'republic of karelia', 'karelia', 'karjala', 'vienan karjala', 'aunus', 'olonets', 'республика карелия');
+    a(57.5, 29.0, 'Pihkovan alue', 'pskov oblast'); a(58.4, 32.5, 'Novgorodin alue', 'novgorod oblast'); a(63.5, 41.5, 'Arkangelin alue', 'arkhangelsk oblast'); a(59.6, 39.5, 'Vologdan alue', 'vologda oblast'); a(57.0, 34.5, 'Tverin alue', 'tver oblast');
+    a(50.6, 9.0, 'Hessen', 'hesse'); a(48.6, 9.0, 'Baden-Württemberg', 'baden', 'württemberg', 'bw'); a(51.5, 7.5, 'Nordrhein-Westfalen', 'north rhine-westphalia', 'nrw');
+    a(50.3, 7.4, 'Rheinland', 'rheinland-pfalz', 'rhineland'); a(50.9, 11.0, 'Thüringen', 'thuringia'); a(51.9, 11.7, 'Sachsen-Anhalt', 'saxony-anhalt'); a(52.6, 9.7, 'Niedersachsen', 'nds');
+    a(56.3, 9.3, 'Midtjylland', 'central denmark region', 'region midtjylland', 'østjylland'); a(55.4, 9.4, 'Syddanmark', 'region of southern denmark', 'region syddanmark');
+    a(55.4, 11.7, 'Region Sjælland', 'region zealand'); a(55.8, 12.4, 'Hovedstaden', 'capital region', 'region hovedstaden', 'capital region of denmark'); a(57.0, 10.0, 'Nordjylland', 'north denmark region', 'region nordjylland');
+    a(54.8, 11.4, 'Lolland', 'lolland-falster', 'falster');
+    a(58.06, 27.07, 'Põlvamaa'); a(57.8, 27.0, 'Võrumaa'); a(57.9, 26.1, 'Valgamaa'); a(58.75, 26.4, 'Jõgevamaa'); a(58.95, 24.7, 'Raplamaa');
+    // Maakunnan nimi ilman -maa-päätettä on myös kaupungin nimi (Võru, Põlva): alueeksi vain päätteen kanssa ("Võru County", "Põlva maakond")
+    for (const [n, x] of [['põlva', 'põlvamaa'], ['võru', 'võrumaa'], ['valga', 'valgamaa'], ['jõgeva', 'jõgevamaa'], ['rapla', 'raplamaa'], ['harju', 'harjumaa'], ['tartu', 'tartumaa'], ['pärnu', 'pärnumaa'], ['viljandi', 'viljandimaa'], ['lääne', 'läänemaa'], ['ida-viru', 'virumaa'], ['lääne-viru', 'virumaa'], ['saare', 'saaremaa'], ['hiiu', 'hiiumaa'], ['järva', 'järvamaa']]) VB_ALUE_PAATE.set(n, VB_ALUEET.get(x));
+    a(56.2, 9.2, 'Jylland', 'jutland', 'jyllanti'); a(55.5, 11.8, 'Sjælland', 'zealand', 'seeland', 'själland'); a(55.3, 10.4, 'Fyn', 'funen'); a(55.1, 14.9, 'Bornholm');
+  }
+  const VB_EKSO = new Map([['riika', 'riga'], ['riiga', 'riga'], ['tallinna', 'tallinn'], ['tartto', 'tartu'], ['kööpenhamina', 'københavn'], ['köpenhamn', 'københavn'], ['copenhagen', 'københavn'],
+    ['kopenhagen', 'københavn'], ['berliini', 'berlin'], ['lyypekki', 'lübeck'], ['lybeck', 'lübeck'], ['hampuri', 'hamburg'], ['dresde', 'dresden'], ['köningsberg', 'königsberg'], ['käkisalmi', ''], ['danzig', 'gdańsk']]);
+  const VB_MAASANAT = /^(estonia|eesti|estland|viro|latvia|latvija|lettland|lithuania|lietuva|litauen|liettua|poland|polska|polen|puola|germany|deutschland|tyskland|saksa|preussen|prussia|preussi|denmark|danmark|dänemark|tanska|norway|norge|norja|russia|russland|ryssland|venäjä|russian empire|venäjän keisarikunta|kejsardömet ryssland|baltikum|baltia|netherlands|nederland|holland|alankomaat|hollanti|belgium|belgia|sweden|sverige|ruotsi|deutsches reich|german empire|holy roman empire|heiliges römisches reich|kingdom of prussia|königreich preußen)$/;
+  function viabundusSijainti(paikka, maa, vihje) {
+    if (!VB_OK || !paikka || !VB_MAAT[maa]) return null;
+    const sallitut = new Set(VB_MAAT[maa]);
+    const kelpaa = n => sallitut.has(n.maa) && !(n.maa === 'RU' && maa === 'Saksa' && n.lon > 23);   // Saksa: Venäjältä vain Kaliningradin alue
+    const raw = [...(paikka.osat || []), paikka.pitaja, paikka.maa].filter(Boolean);
+    let alue = null; const osat = [];
+    for (let s of raw) {
+      s = String(s).replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!s || /^["“]/.test(s) || /^\d[\d\s]*$/.test(s)) continue;
+      const f = fold(s);
+      if (VB_MAASANAT.test(f)) continue;
+      const f2 = f.replace(/\s+(county|maakond|kreis|gouvernement|governorate|guberniya|kuvernementti|lääni|province|provinz)$/, '');
+      const a = VB_ALUEET.get(f) || (f2 !== f ? VB_ALUEET.get(f2) || VB_ALUE_PAATE.get(f2) : null);
+      if (a) { alue = alue || a; continue; }
+      // "St. Petersburg - Pietari", "Reval / Tallinn": kumpikin puoli omana nimenään
+      if (/\s[-–\/]\s/.test(s)) { osat.push(...s.split(/\s[-–\/]\s/).map(x => x.trim()).filter(Boolean)); continue; }
+      osat.push(s);
+    }
+    if (vihje && !osat.some(s => fold(s) === fold(vihje))) osat.push(vihje);
+    if (!osat.length) return null;
+    const ehdokkaat = s => {
+      let f = vbPuhdas(s); if (VB_EKSO.has(f)) f = vbPuhdas(VB_EKSO.get(f) || '-');
+      const f2 = f.replace(/\s+(stadt|stad|city|town|linn|pilsēta|miestas|by|dorf|gut|hof|mõis|muiža|manor|kirchspiel|kihelkond|parish|pagasts)$/, '').trim();
+      let h = [...new Set([...(VB_IDX.get(f) || []), ...(f2 !== f ? VB_IDX.get(f2) || [] : [])])].filter(kelpaa), sumea = false;
+      // Paikan oma (nykyinen) nimi ratkaisee ennen vanhoja nimimuotoja: "Berlin" on Berlin, ei Barlinek (Berlinichen)
+      const oma = new Set(h.filter(n => { const g = vbPuhdas(n.nimi); return [f, f2].some(x => g === x || g.startsWith(x + ' ')); }));   // myös "Frankfurt am Main", "Frankfurt (Oder)"
+      if (!h.length && f2.length >= 4) { h = (VB_FZ.get(fuzzyKey(f2)) || []).filter(kelpaa).filter(n => [n.nimi, ...n.muut].some(x => lev(vbPuhdas(x), f2, 2) <= 1)); sumea = h.length > 0; }
+      return { h, sumea, oma };
+    };
+    const C = osat.map(ehdokkaat);
+    for (let a = 0; a < osat.length; a++) {
+      let h = C[a].h; if (!h.length) continue;
+      // Myöhemmin mainittu paikka rajaa: ehdokkaan pitää olla sen lähellä
+      const myoh = []; for (let b = a + 1; b < osat.length; b++) if (C[b].h.length) myoh.push(C[b].h);
+      if (myoh.length) { const ok = h.filter(n => myoh.some(L => L.some(m => m !== n && seEt(n.lat, n.lon, m.lat, m.lon) < 50))); if (ok.length) h = ok; else if (a < osat.length - 1) continue; }
+      let peruste = '';
+      // Merkinnän alue (maakunta, osavaltio) rajaa: kaukana oleva samanniminen paikka ei kelpaa ("Freiburg, Baden-Württemberg" ≠ Freiburg (Elbe))
+      if (alue) { h = h.filter(n => seEt(n.lat, n.lon, alue.lat, alue.lon) < 250); if (!h.length) continue; }
+      // Paikan oma (nykyinen) nimi ratkaisee ennen vanhoja nimimuotoja: "Berlin" on Berlin, ei Barlinek (Berlinichen)
+      { const o = h.filter(n => C[a].oma && C[a].oma.has(n)); if (o.length && o.length < h.length) h = o; }
+      if (h.length > 1 && alue) { const ok = h.filter(n => seEt(n.lat, n.lon, alue.lat, alue.lon) < 200); if (ok.length) { h = ok.sort((x, y) => seEt(x.lat, x.lon, alue.lat, alue.lon) - seEt(y.lat, y.lon, alue.lat, alue.lon)); h = [h[0]]; peruste = `samannimisistä valittu lähin alueeseen ${alue.nimi}`; } }
+      if (h.length > 1 && h.every(n => seEt(n.lat, n.lon, h[0].lat, h[0].lon) < 10)) h = [h.find(n => n.kaupunki) || h[0]];
+      if (h.length > 1) { const k = h.filter(n => n.kaupunki); if (k.length === 1) { h = k; peruste = 'samannimisistä valittu kaupunki'; } }
+      if (h.length > 1) return { monitulkintainen: true, nimi: osat[a], ehdokkaat: h.slice(0, 6) };
+      const n = h[0];
+      return { solmu: n, osa: osat[a], sumea: C[a].sumea, peruste };
+    }
+    return null;
+  }
+  // Yhteinen muoto Suomen ulkopuoliselle sijainnille (käyttöliittymä näyttää sen samalla tavalla lähteestä riippumatta)
+  function ulkoRuotsi(se) {
+    const k = se.taso === 'kyla', kaup = !k && se.pitaja.typ === 2;
+    return { lahde: 'ruotsi', taso: k ? 'kyla' : 'pitaja', nimi: se.nimi, avain: (k ? 'tora' : 'lm') + se.id, lat: se.lat, lon: se.lon, maa: 'Ruotsi',
+      alue: k ? (se.pitaja ? se.pitaja.nimi : se.kyla.toraPitaja) : (se.pitaja.maakunta || ''), kaupunki: kaup,
+      tyyppiTeksti: k ? 'kylä tai tila' : kaup ? 'kaupunki' : 'pitäjä', tunniste: k ? 'TORA ' + se.id : '',
+      linkki: k ? { url: 'https://sok.riksarkivet.se/topografi/' + se.id, teksti: 'TORA ' + se.id } : null,
+      huomio: k ? `Kylän sijainti on Riksarkivetin TORA-rekisteristä (vanhimmat maanmittauskartat 1630–1655, CC BY 4.0). Sijainnin tarkkuus: ${SE_TARK[se.tark]}.`
+        : `Tapahtumat on sijoitettu ${kaup ? 'kaupungin' : 'pitäjän'} alueen keskipisteeseen (Lantmäteriet, Geoshapes för socknar i Sverige, CC0). Kylä löytyy vain osalle Ruotsin paikoista: Riksarkivetin kylät kattavat noin puolet Ruotsin vanhoista kylistä.`,
+      vienti: k ? 'Ruotsin kylä (Riksarkivet, TORA)' : `Ruotsin ${kaup ? 'kaupunki' : 'pitäjä'} (alueen keskipiste, Lantmäteriet)`,
+      tapa: k ? 'Ruotsin kylä (Riksarkivet, TORA)' : `Ruotsin ${kaup ? 'kaupunki' : 'pitäjä'} (Lantmäteriet)`, selitys: ruotsiSelitys(se), ruotsi: se };
+  }
+  function ulkoViabundus(v) {
+    const n = v.solmu, maa = VB_MAANIMI[n.maa] || n.maa, tt = n.inkeri ? 'Inkerin pitäjä' : n.kaupunki ? 'kaupunki' : 'kylä tai asutus', wdl = n.lahde === 'wikidata';
+    if (n.inkeri) {
+      const likim = n.nimi === 'Soikkola';
+      return { lahde: 'wikidata', taso: 'pitaja', nimi: n.nimi, avain: 'wd' + n.id, lat: n.lat, lon: n.lon, maa, alue: 'Inkeri', kaupunki: false, tyyppiTeksti: 'Inkerin pitäjä',
+        tunniste: 'Wikidata ' + n.id, linkki: { url: 'https://www.wikidata.org/wiki/' + n.wd, teksti: 'Wikidata' },
+        huomio: `Inkerin luterilainen pitäjä. Tapahtumat on sijoitettu ${likim ? 'Soikinan niemimaan keskikohtaan (likimääräinen sijainti)' : 'pitäjän kirkonkylään tai kirkolle'}. Sijainti on Wikidatasta (CC0).${n.muut.length ? ' Muut nimet: ' + n.muut.join(', ') + '.' : ''}`,
+        vienti: 'Inkerin pitäjä (kirkonkylä, Wikidata)', tapa: 'Inkerin pitäjä (Wikidata)',
+        selitys: `Paikka on Inkerissä (nykyisin Venäjää): ${n.nimi}n pitäjä. Tapahtumat on sijoitettu ${likim ? 'Soikinan niemimaan keskikohtaan, koska kirkonkylän sijaintia ei löytynyt' : 'pitäjän kirkonkylään tai kirkolle'} (Wikidata).` };
+    }
+    const lahdeT = wdl ? 'Wikidatasta (nykyinen kaupunki, CC0)' : 'Viabundus-aineistosta (1350–1650)';
+    return { lahde: n.lahde, taso: 'paikka', nimi: n.nimi, avain: (wdl ? 'wd' : 'vb') + n.id, lat: n.lat, lon: n.lon, maa, alue: '', kaupunki: n.kaupunki, tyyppiTeksti: tt,
+      tunniste: wdl ? 'Wikidata ' + n.id : 'Viabundus ' + n.id, linkki: n.wd ? { url: 'https://www.wikidata.org/wiki/' + n.wd, teksti: 'Wikidata' } : null,
+      huomio: (wdl ? `Sijainti on Wikidatasta (CC0): nykyinen kaupunki${n.asukkaita ? `, noin ${Math.round(n.asukkaita / 1000) >= 1 ? Math.round(n.asukkaita / 1000).toLocaleString('fi-FI') + ' 000' : n.asukkaita} asukasta` : ''}.`
+        : 'Sijainti on Viabundus-aineistosta (Pohjois-Euroopan kaupungit, kylät ja tiet 1350–1650, CC BY 4.0).') + (n.muut.length ? ' Muut nimet: ' + n.muut.slice(0, 8).join(', ') + '.' : ''),
+      vienti: `${maa}: ${tt} (${wdl ? 'Wikidata' : 'Viabundus'})`, tapa: `${tt} (${wdl ? 'Wikidata' : 'Viabundus'})`,
+      selitys: `Paikka on Suomen ulkopuolella (${maa}): ${tt} ${n.nimi}${fold(n.nimi) !== fold(v.osa) ? ` (merkinnässä "${v.osa}")` : ''}. Sijainti on ${lahdeT}.` +
+        (v.sumea ? ` Nimi on tulkittu kirjoitusasun perusteella.` : '') + (v.peruste ? ' ' + v.peruste[0].toUpperCase() + v.peruste.slice(1) + '.' : '') };
+  }
   const PARISH_ROWS = KEYS.map(() => []);
   const NAME_F = new Map(), NAME_K = new Map();
   const addIdx = (m, k, r) => { if (!k) return; let a = m.get(k); if (!a) m.set(k, a = []); if (a[a.length - 1] !== r) a.push(r); };
@@ -1598,7 +1991,7 @@ function luo(RAW) {
   }
   function haeAvain(t) {
     if (KIDX.has(t)) return avaimesta(KIDX.get(t), 'tarkka');
-    if (AL.has(t)) { const a = AL.get(t); if (KIDX.has(a)) return avaimesta(KIDX.get(a), 'rinnakkaisnimi'); if (TOWNS.has(a)) return avaimesta(-1, 'rinnakkaisnimi', TOWNS.get(a)); }
+    if (AL.has(t)) { const a = AL.get(t); if (KIDX.has(a)) return Object.assign(avaimesta(KIDX.get(a), 'rinnakkaisnimi'), VANHAT_NIMET.has(t) ? { vanhaNimi: true } : {}); if (TOWNS.has(a)) return avaimesta(-1, 'rinnakkaisnimi', TOWNS.get(a)); }
     if (TOWNS.has(t)) return avaimesta(-1, 'kaupunki', TOWNS.get(t));
     return null;
   }
@@ -1631,6 +2024,7 @@ function luo(RAW) {
   function tunnistaPitaja1(txt) {
     let t = fold(txt).replace(/[?!.:]/g, ' ').replace(/^(st|s:t|sankt)\s/, 's:t ').replace(/\s+/g, ' ').trim();
     if (t.length < 2 || /^\d+$/.test(t)) return null;
+    { const m = /^(ol|ul|tl|hl|vpl|ml|kl|vl|ll)\s+(\S.{2,})$/.exec(t); if (m) { const r0 = tunnistaPitaja1(m[2] + ' ' + m[1]); if (r0) return r0; } }   // 0.17
     const lk = 'L|' + fold(txt).trim();
     if (pitajaCache.has(lk)) return pitajaCache.get(lk);
     // Läänitunniste nimen perässä ("Pyhäjärvi Ol", "Koski Hl", "Uusikirkko (Viipurin lääni)")
@@ -1757,6 +2151,9 @@ function luo(RAW) {
     const out = [], seen = new Set();
     const add = (s, laji) => { const f = fold(s); if (f.length < 3 || seen.has(f) || TYYPPISANAT.has(f)) return; seen.add(f); out.push({ s, f, k: fuzzyKey(s), laji }); };
     add(osa.t, 'koko');
+    { const m = /^(.{3,}?)n\s?kylä(ssä|stä|än)?$/.exec(fold(osa.t)); if (m) { add(m[1], 'sana'); for (const g of genetiiviPerusmuodot(m[1])) add(g, 'sana'); } }   // 0.17
+    // 0.17: "Oriveden kylä" (kylä omana sananaan, siivouksessa poistettu) -> "orivesi"
+    { const f = fold(osa.t), r = fold(osa.raw || ''); if (/(^|\s)kylä(n|ssä|stä)?(\s|$)/.test(r) && /^\S{3,}n$/.test(f)) { const v = f.slice(0, -1); add(v, 'sana'); for (const g of genetiiviPerusmuodot(v)) add(g, 'sana'); } }
     const words = osa.t.split(/[\s]+/).filter(w => w.length >= 3);
     if (words.length > 1) words.forEach(w => add(w, 'sana'));
     for (const w of [osa.t, ...words]) {
@@ -1928,6 +2325,17 @@ function luo(RAW) {
     // Vieras maa erillisessä maakentässä tai merkinnän viimeisenä osana ("Lempaala, Inkeri, Venäjä")
     let maa = null;
     if (paikka.maa) maa = nimenMuodot(paikka.maa).map(f => ULKOMAAT.get(f)).find(Boolean) || null;
+    // 0.17: Ruotsin läänikirjain merkinnän lopussa: "Filipstad (S)", "Norrköping, (E)", "Kopparberget, Falun, W"
+    {
+      // Yksittäinen kirjain kelpaa vain sulkeissa ("(S)"), koska esim. "F" tarkoittaa suomalaisissa merkinnöissä Suomea
+      const SVK = /^(\((AB|AC|BD|[CDEFGHIKMNOSTUWXYZ])\)|AB|AC|BD|W|X|Y|Z)$/, SVK2 = /\s+\((AB|AC|BD|[CDEFGHIKMNOSTUWXYZ])\)\s*$/;
+      for (let k = raw.length - 1; k >= 0 && !raw[k].ex; k--) {
+        if (/^[\s\d-]*$/.test(raw[k].s)) continue;
+        if (raw.length > 1 && SVK.test(raw[k].s.trim())) { maa = maa || ULKOMAAT.get('ruotsi'); raw.splice(k, 1); }
+        else if (SVK2.test(raw[k].s)) { maa = maa || ULKOMAAT.get('ruotsi'); raw[k] = Object.assign({}, raw[k], { s: raw[k].s.replace(SVK2, '') }); }
+        break;
+      }
+    }
     for (let k = raw.length - 1; k >= 0; k--) {
       if (/^[\s\d-]*$/.test(raw[k].s)) continue;                  // postinumero tms.
       const m = !raw[k].ex && nimenMuodot(raw[k].s).map(f => ULKOMAAT.get(f)).find(Boolean);
@@ -2021,6 +2429,20 @@ function luo(RAW) {
       if (u) {
         Object.assign(res, { tila: 'ulko', taso: 6, tapa: 'Suomen ulkopuolella', ulko: u, muutOsat: T.map(o => o.raw) });
         res.selitys = `Paikka on Suomen ulkopuolella: ${u.teksti}. Kyläaineisto kattaa vain Suomen alueen (myös vuonna 1944 luovutetut alueet), joten paikkaa ei sijoiteta kartalle.`;
+        // 0.17: Ruotsin (ja Ruotsin maakunnan sisältävän Norjan) paikka sijoitetaan Ruotsin pitäjiin ja kyliin
+        const se = SE_OK && /^(Ruotsi|Norja)$/.test(u.maa || '') ? ruotsiSijainti(paikka) : null;
+        // 0.17: muut maat (ja Ruotsin paikka, jota ei löytynyt Ruotsin aineistoista) Viabundus-aineistosta
+        const vb = !(se && !se.monitulkintainen) && VB_OK ? viabundusSijainti(paikka, u.maa, u.paikka) : null;
+        const ulk = se && !se.monitulkintainen ? ulkoRuotsi(se) : vb && !vb.monitulkintainen ? ulkoViabundus(vb) : null;
+        if (ulk) {
+          res.ulkomaa = ulk;
+          res.sijainti = { lat: ulk.lat, lon: ulk.lon, tyyppi: ulk.taso === 'pitaja' ? 'pitaja' : 'ulkopaikka', ulkomaa: ulk };
+          res.tapa = ulk.tapa; res.selitys = ulk.selitys;
+        } else if (se && se.monitulkintainen) {
+          res.selitys += ` Ruotsissa on useita ${se.nimi}-nimisiä pitäjiä (${se.ehdokkaat.slice(0, 5).map(p => p.maakunta || `${p.lat.toFixed(1)}° N`).join(', ')}), eikä merkinnästä selviä, mikä niistä on kyseessä. Paikan voi sijoittaa kartalle itse.`;
+        } else if (vb && vb.monitulkintainen) {
+          res.selitys += ` Viabundus-aineistossa on useita ${vb.nimi}-nimisiä paikkoja (${vb.ehdokkaat.map(n => (VB_MAANIMI[n.maa] || n.maa) + (n.kaupunki ? ', kaupunki' : '')).join('; ')}), eikä merkinnästä selviä, mikä niistä on kyseessä.`;
+        }
         const v = tunnista(paikka, vuosi, true);
         // Suomen paikaksi tulkinta tarjotaan, jos pitäjä tunnistuu tarkasti tai jos ulkomaisuus perustuu vain nimeen (Lempaala ~ Lempäälä)
         // Pelkkiä lähteen koordinaatteja ei tarjota Suomen paikkana: niille on oma valinta Käytä lähteen koordinaatteja
@@ -2034,6 +2456,19 @@ function luo(RAW) {
       }
     }
     if (j < 0) {
+      // 0.17: pelkkä kylännimi ilman pitäjää. Kylä hyväksytään tarkistettavaksi, jos kaikki saman nimiset
+      // maakirjakylät ovat enintään 15 km päässä toisistaan (sama kylä usean pitäjän rivinä).
+      const yks = T.filter(o => o.t && !o.alue && !o.ulkoAlue && !o.laaniKoodit);
+      if (yks.length === 1 && !maa && fold(yks[0].t).length >= 4) {
+        const h = haeKylaa(yks[0].t, null, 30).filter(e => e.s === 0 && e.rivi.x != null && aikaOk(e.rivi, vuosi) && e.rivi.vars.some(v => v.t <= 1 && v.f === fold(yks[0].t)));
+        if (h.length && h.every(e => Math.hypot(e.rivi.x - h[0].rivi.x, e.rivi.y - h[0].rivi.y) <= 15000)) {
+          const r = h[0].rivi;
+          Object.assign(res, { tila: 'tarkista', taso: 3, tapa: 'pelkkä kylännimi', kyla: r, pitaja: kylanPitaja(r), sijainti: { lat: r.lat, lon: r.lon, tyyppi: 'kyla' },
+            ehdokkaat: h.slice(0, 8).map(e => ({ rivi: e.rivi, taso: 1, pisteet: 0, osa: yks[0].raw })), muutOsat: [] });
+          res.selitys = `Merkinnässä ei ole pitäjää. Nimi "${yks[0].raw}" vastaa yksiselitteisesti maakirjakylää ${r.nimi} (${pitajaNimi(r)}). Tarkista.`;
+          return res;
+        }
+      }
       res.muutOsat = T.map(o => o.raw);
       res.selitys = T.length ? 'Pitäjää tai kuntaa ei tunnistettu.' : 'Paikkamerkinnässä ei ollut tunnistettavaa nimeä.';
       // Varakoordinaatteja (esim. Genin CSV) ei käytetä, jos merkinnässä on vain maa tai maakunta: ne osoittavat alueen keskipisteeseen
@@ -2055,6 +2490,7 @@ function luo(RAW) {
     // Erillinen pitäjäkenttä (GEDCOMin CITY) on aina pitäjä, eikä ketjua silloin muodosteta.
     let i = j;
     for (let k = j - 1; k >= 0 && !T[j].ex; k--) {
+      if (T[k].p && T[k].p.vanhaNimi && !T[i].p.vanhaNimi) break;   // 0.17: "Turtola, Pello" – vanha nimi on tässä kylä
       if (T[k].alue && tarkka(T[k]) && samaP(T[k].p, T[i].p)) { i = k; continue; }   // "Mikkeli, S:t Michel": rinnakkaisnimi
       if (T[k].alue) continue;                                   // "Messukylä, Häme, Tampere"
       if (tarkka(T[k]) && !T[k].kk && liittyy(T[k].p, T[i].p)) { i = k; continue; }
@@ -2448,7 +2884,7 @@ function luo(RAW) {
     return paras ? avaimesta(paras[0], 'kylästä') : p;
   }
 
-  return { ROWS, BY_ID, KK, KEYS, KNAMES, TOWNS, tunnista, tunnistaPitaja, kirkonkyla, pitajanSijainti, haeKylaa, lahimmat, pitajaNimi, kylanPitaja, keskipiste, PARISH_ROWS };
+  return { ROWS, BY_ID, KK, KEYS, KNAMES, TOWNS, tunnista, tunnistaPitaja, kirkonkyla, pitajanSijainti, haeKylaa, lahimmat, pitajaNimi, kylanPitaja, keskipiste, PARISH_ROWS, ruotsiSijainti, viabundusSijainti, RUOTSI: SE_OK ? { pitajia: SEP.length, kylia: SEK.length, lahteet: SE.meta.lahteet } : null, VIABUNDUS: VB && VB.n ? { paikkoja: VB.n.length, kaupunkeja: VBN.filter(n => n.kaupunki && n.lahde === 'viabundus').length } : null, KAUPUNGIT: KP && KP.n ? { kaupunkeja: KP.n.filter(r => r[7] !== 'inkeri').length, inkeri: KP.n.filter(r => r[7] === 'inkeri').length } : null };
 }
 
 /* ---------------- Vienti (tekstimuodot) ---------------- */

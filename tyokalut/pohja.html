@@ -173,6 +173,9 @@ body.exporting main{grid-template-columns:1fr}
 body.exporting #left,body.exporting #card,body.exporting #tabs{display:none!important}
 body.exporting #right{display:flex!important}
 body.exporting #map{display:block!important}
+/* 0.17: laaja kartta */
+@media (min-width:901px){body.laajakartta main{grid-template-columns:1fr}body.laajakartta #left{display:none}body.laajakartta #right{position:relative}body.laajakartta #card{position:absolute;top:54px;right:10px;bottom:30px;width:min(460px,42%);max-height:none;z-index:1000;border-top:0;border-left:3px solid var(--pri2);border-radius:6px;box-shadow:0 4px 18px rgba(0,0,0,.3)}body.laajakartta #card.big{width:min(900px,70%)}#laajaBtn[aria-pressed=true]{background:#fff;color:var(--pri)}}
+@media (max-width:900px){#laajaBtn,.laajabtn{display:none!important}}
 .maphint{background:rgba(255,248,230,.96);border:1px solid #e0c48a;border-radius:5px;padding:5px 9px;font-size:.85rem;max-width:300px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 .maphint[hidden]{display:none}
 .mapbtns{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
@@ -228,6 +231,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       </div>
       <input type="file" id="sanastoIn" accept=".json" class="vh">
     </div>
+    <button class="hbtn" id="laajaBtn" aria-pressed="false" title="Kartta koko ikkunan levyiseksi: luettelopaneeli piiloon, paikan tiedot kartan päälle">Laaja kartta</button>
     <button class="hbtn" id="helpBtn">Ohje</button>
   </div>
 </header>
@@ -313,7 +317,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 
 <nav id="tabs"><button data-tab="luettelo" class="act">Luettelo</button><button data-tab="kartta">Kartta</button><button data-tab="kortti">Kortti</button></nav>
 
-<footer>Kyläaineisto: <a href="https://zenodo.org/records/10408884" target="_blank" rel="noopener">Kansallisarkisto, Suomen kylät 1540–1940</a> (versio 1, 20.12.2023), CC BY 4.0 · Nimet: Maanmittauslaitos 2023, CC BY 4.0 · Sukukartta __VERSIO__ · Lisätietoja Ohjeessa</footer>
+<footer>Kyläaineisto: <a href="https://zenodo.org/records/10408884" target="_blank" rel="noopener">Kansallisarkisto, Suomen kylät 1540–1940</a> (versio 1, 20.12.2023), CC BY 4.0 · Nimet: Maanmittauslaitos 2023, CC BY 4.0 · Ruotsi: <a href="https://doi.org/10.5281/zenodo.15021532" target="_blank" rel="noopener">Lantmäteriet</a> (CC0) ja <a href="https://doi.org/10.5281/zenodo.15121019" target="_blank" rel="noopener">Riksarkivet, TORA</a> (CC BY 4.0) · Muut maat: <a href="https://zenodo.org/records/25012263" target="_blank" rel="noopener">Viabundus 2.1</a> (CC BY 4.0) ja Wikidata (CC0) · Sukukartta __VERSIO__ · Lisätietoja Ohjeessa</footer>
 
 <div id="toast" role="status"></div>
 <div id="busy" hidden>Käsitellään…</div>
@@ -374,7 +378,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       <li>maa on Ruotsi eikä merkinnässä ole Suomen lääniä tai maakuntaa (<i>Pedersöre, Vasa län, Sverige</i> on Suomen paikka Ruotsin vallan ajalta)</li>
       <li>lähteen koordinaatit ovat yli 40 km päässä lähimmästä maakirjakylästä.</li>
     </ul>
-    <p>Suomen ulkopuolisia paikkoja ei sijoiteta kartalle. Jos paikka on kuitenkin Suomessa, valitse paikan tiedoista <b>Tulkitse Suomen paikaksi</b>, <b>Hae kylä</b> tai <b>Valitse kartalta</b>.</p>
+    <p>Suomen ulkopuoliset paikat sijoitetaan kartalle kolmen avoimen aineiston avulla; jos paikkaa ei löydy niistä, sitä ei näytetä kartalla. <b>Ruotsin paikka</b> sijoitetaan kylään, jos kylä löytyy Riksarkivetin TORA-rekisterin vanhimpien karttojen (1630–1655) noin 12 000 kylästä, ja muuten pitäjän tai kaupungin alueen keskipisteeseen (Lantmäteriet, noin 2 500 pitäjää ja kaupunkia). Samannimiset Ruotsin pitäjät (esim. <i>Kumla</i>) erotetaan merkinnän läänin, maakunnan tai muiden nimien perusteella. Ruotsin kylät näkyvät kartalla varmojen kylien tapaan ja pitäjät pitäjämerkkeinä. <b>Muiden maiden</b> (Viro, Latvia, Liettua, Saksa, Puola, Tanska, Norja, Alankomaat …) kaupungit ja kylät sijoitetaan Viabundus-aineiston noin 7 000 paikkaan (vuodet 1350–1650), kun nimi löytyy merkinnän maan alueelta. Viron ja Latvian maaseudulta aineistossa on lähinnä kaupunkeja, kartanoita ja postiasemia. Lisäksi mukana on Wikidatasta 220 nykyistä kaupunkia, joita Viabundus ei kata (esim. <i>Pietari</i>, <i>Petroskoi</i>, <i>Hatsina</i>, <i>Kaunas</i>, <i>Oslo</i>, <i>Paldiski</i>) sekä 28 <b>Inkerin luterilaisen pitäjän</b> kirkonkylää (esim. <i>Lempaala</i>, <i>Toksova</i>, <i>Keltto</i>, <i>Spankkova</i>), jotka näkyvät kartalla pitäjämerkkeinä. Venjoen, Inkeren ja Väärnojan kirkonkyliä ei löytynyt. Jos paikka on kuitenkin Suomessa, valitse paikan tiedoista <b>Tulkitse Suomen paikaksi</b>, <b>Hae kylä</b> tai <b>Valitse kartalta</b>.</p>
 
     <h3>3. Tarkista paikat</h3>
     <p><b>Paikat</b>-välilehdellä on jokainen erilainen paikkamerkintä kerran. Eniten tapahtumia koskevat paikat ovat ensimmäisinä. Napsauta paikkaa, niin näet perustelun, ehdokkaat ja paikkaan liittyvät tapahtumat. Ehdokkaat näkyvät kartalla oransseina renkaina.</p>
@@ -387,6 +391,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 
     <h3>4. Kartta, henkilöt ja suodatus</h3>
     <p>Kartan merkki kertoo, montako tapahtumaa paikassa on, ja sen värit tapahtumien lajit: <span class="dot" style="background:#16a34a"></span>syntymä ja kaste, <span class="dot" style="background:#e11d74"></span>vihkiminen, <span class="dot" style="background:#f97316"></span>asuinpaikka ja muut, <span class="dot" style="background:#5b21b6"></span>kuolema ja hautaus. Rengas tarkoittaa, että vain pitäjä on tiedossa. Pieni keltainen täplä kertoo, että paikassa on tarkistamattomia ehdotuksia. Kun henkilön tiedot ovat auki Henkilöt-välilehdellä, muut paikat himmenevät; muilla välilehdillä kaikki merkit näkyvät täysin värein. Kun karttaa lähennetään, näkyviin tulevat myös kaikki maakirjakylät harmaina pisteinä.</p>
+    <p><b>Laaja kartta.</b> Yläpalkin tai kartan <b>Laaja kartta</b> -painike piilottaa luettelopaneelin, jolloin kartta täyttää koko ikkunan leveyden ja paikan tiedot avautuvat kartan päälle oikeaan reunaan. <b>Näytä luettelo</b> palauttaa paneelin; samoin käy, jos valitset kortista henkilön. Valinta säilyy, kun avaat ohjelman uudelleen samassa selaimessa. Kapealla näytöllä kartta on omalla välilehdellään, joten painiketta ei näytetä.</p>
     <p>Napsauta merkkiä, niin näet paikan tapahtumat ja kylän tiedot (nimimuodot, pitäjät eri aikoina, linkit Vanhat kartat-, Karjalan kartat- ja muihin palveluihin, pitäjänkartta Astiassa, koordinaatit). <b>Henkilöt</b>-välilehdeltä näet henkilön tapahtumat ja hänen elämänpolkunsa kartalla. <b>Suodata</b>-välilehdellä voit rajata tapahtumien lajin, ajan, tarkkuuden ja lähteen.</p>
 
     <h3>Näkymä ja sukuhaarat</h3>
@@ -402,6 +407,10 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     <ul>
       <li>Kansallisarkisto: <i>Suomen kylät 1540–1940</i>, versio 1 (20.12.2023). CC BY 4.0. <a href="https://zenodo.org/records/10408884" target="_blank" rel="noopener">zenodo.org/records/10408884</a>. Aineisto on Kansallisarkiston mukaan keskeneräinen.</li>
       <li>Nimet: Maanmittauslaitoksen nimistöaineisto 2023_01, CC BY 4.0</li>
+      <li>Ruotsin pitäjät ja kaupungit: Lantmäteriet, <i>Geoshapes för socknar i Sverige</i>, v1.2. CC0. <a href="https://doi.org/10.5281/zenodo.15021532" target="_blank" rel="noopener">doi.org/10.5281/zenodo.15021532</a></li>
+      <li>Ruotsin kylät: Riksarkivet (Karsvall, O. ym.), <i>Nationalutgåva av de äldre geometriska kartorna 1630–1655</i>, Basic_settlement_unit v1.0, TORA-tunnisteet. CC BY 4.0. <a href="https://doi.org/10.5281/zenodo.15121019" target="_blank" rel="noopener">doi.org/10.5281/zenodo.15121019</a></li>
+      <li>Muiden maiden kaupungit ja kylät: Holterman, B. ym., <i>Viabundus map of premodern European transport and mobility</i>, versio 2.1 (2026). CC BY 4.0. <a href="https://zenodo.org/records/25012263" target="_blank" rel="noopener">zenodo.org/records/25012263</a>. Paikkojen nykyinen maa on päätelty GeoNamesin paikkakunnista (CC BY 4.0).</li>
+      <li>Nykyiset kaupungit, joita Viabundus ei kata (Venäjän luoteisosa, Baltian maat, Puola, Saksa, Tanska, Norja): <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>, haettu 19.12.2026. CC0. Samoin Inkerin luterilaisten pitäjien kirkonkylät ja kirkot.</li>
       <li>Taustakartat: Esri (maasto-, katu- ja ilmakuvakartta), OpenTopoMap (CC BY-SA), © OpenStreetMapin tekijät (ODbL); venäläiset topografiset kartat 1:21 000 ja 1:42 000 © Maanmittauslaitos, jakelu CSC Paituli (CC BY 4.0)</li>
       <li>Linkit: Vanhat kartat (vanhatkartat.fi, Lokimaps), Karjalan kartat (Maanmittauslaitos); kartat eivät sisälly ohjelmaan</li>
       <li>Pitäjänkartaston luettelo: Kansallisarkisto, Astia (haettu 26.11.2026)</li>
@@ -411,10 +420,13 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     </ul>
     <p class="sub" id="buildInfo"></p>
     <h3>Tekijä</h3>
-    <p>Jari Aro<br>jari.t.aro (at) gmail.com<br>Sukukartta, versio __VERSIO__ (vaihe 1: GEDCOM- ja tekstitiedostot, paikantunnistus, tarkistus ja kartta; 0.2: sukuhaarat ja selkeämmät merkit; 0.3: Genin esivanhempi- ja jälkipolviraportit PDF- ja tekstitiedostoina; 0.4: Suomen ulkopuolisten paikkojen tunnistus; 0.5: karttakuvan tallennus; 0.6: CSV-taulukot; 0.6.1: Genin raporttien lukuvirheiden korjaukset; 0.6.2: GEDCOMin koordinaattien tarkistus ja Käytä lähteen koordinaatteja myös GEDCOM-paikoille; 0.7: käänteinen järjestys paikkamerkinnöissä, omat koordinaatit, kaikki tapahtumat CSV-tiedostoon; 0.7.1: läänin lyhenteet ja samannimiset pitäjät; 0.7.2: pitäjän kaimakylä, kaukaisten sumeiden osumien raja ja tarkempi perustelu; 0.7.3: ristikkäiset nimet ja maakunnan tai läänin ristiriita; 0.7.4: sumeasti tunnistettu pitäjä ja kaksikieliset merkinnät; 0.8.0: elossa olevat näytetään oletuksena, ja valinta piilottaa ne; 0.8.1: maalaiskunnat maalaispitäjiksi; 0.9.0: tiedoston lajin tunnistus ja näkymän valinta; 0.10.0: jälkipolvinäkymä)</p>
+    <p>Jari Aro<br>jari.t.aro (at) gmail.com<br>Sukukartta, versio __VERSIO__ (vaihe 1: GEDCOM- ja tekstitiedostot, paikantunnistus, tarkistus ja kartta; 0.2: sukuhaarat ja selkeämmät merkit; 0.3: Genin esivanhempi- ja jälkipolviraportit PDF- ja tekstitiedostoina; 0.4: Suomen ulkopuolisten paikkojen tunnistus; 0.5: karttakuvan tallennus; 0.6: CSV-taulukot; 0.6.1: Genin raporttien lukuvirheiden korjaukset; 0.6.2: GEDCOMin koordinaattien tarkistus ja Käytä lähteen koordinaatteja myös GEDCOM-paikoille; 0.7: käänteinen järjestys paikkamerkinnöissä, omat koordinaatit, kaikki tapahtumat CSV-tiedostoon; 0.7.1: läänin lyhenteet ja samannimiset pitäjät; 0.7.2: pitäjän kaimakylä, kaukaisten sumeiden osumien raja ja tarkempi perustelu; 0.7.3: ristikkäiset nimet ja maakunnan tai läänin ristiriita; 0.7.4: sumeasti tunnistettu pitäjä ja kaksikieliset merkinnät; 0.8.0: elossa olevat näytetään oletuksena, ja valinta piilottaa ne; 0.8.1: maalaiskunnat maalaispitäjiksi; 0.9.0: tiedoston lajin tunnistus ja näkymän valinta; 0.10.0: jälkipolvinäkymä; 0.17: Ruotsin pitäjät ja kylät, muiden Itämeren maiden kaupungit ja kylät sekä Inkerin pitäjät kartalle, Genin raporttien aikamääreet, Ruotsin läänikirjaimet, taivutetut kylännimet, laaja kartta)</p>
   </div>
 </dialog>
 
+<script id="data-ruotsi" type="application/json">/*__DATA_RUOTSI__*/</script>
+<script id="data-viabundus" type="application/json">/*__DATA_VIABUNDUS__*/</script>
+<script id="data-kaupungit" type="application/json">/*__DATA_KAUPUNGIT__*/</script>
 <script id="data" type="application/json">/*__DATA__*/</script>
 <script>/*__LEAFLET_JS__*/</script>
 <script>/*__LOGIIKKA__*/</script>
@@ -426,7 +438,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
    Sukukartta – käyttöliittymä
    ====================================================================== */
 const RAW = JSON.parse(document.getElementById('data').textContent);
-const A = SK.luo(RAW);
+const jsonLohko = id => { const el = document.getElementById(id); try { return el ? JSON.parse(el.textContent) : null; } catch (e) { console.error(e); return null; } };   // 0.17
+const A = SK.luo(RAW, jsonLohko('data-ruotsi'), jsonLohko('data-viabundus'), jsonLohko('data-kaupungit'));
 const { Koord, fold, coll, YEARS, TYYPIT, RYHMAT } = SK;
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -793,12 +806,14 @@ function nakyyko(t) {
   }
   const tila = r.tila;
   if ((tila === 'varma' || tila === 'kayttaja' || tila === 'oma') && r.sijainti.tyyppi !== 'pitaja') return S.f.varma;
+  if (tila === 'ulko' && r.sijainti.tyyppi === 'ulkopaikka') return S.f.varma;   // 0.17: Suomen ulkopuolinen kylä tai kaupunki
   if (tila === 'tarkista') return S.f.tarkista;
   return S.f.pitaja;
 }
 function sijaintiAvain(r) {
   const s = r.sijainti; if (!s) return null;
   if (s.tyyppi === 'kyla') return 'k' + r.kyla.id;
+  if (s.ulkomaa) return 'x' + s.ulkomaa.avain;
   return (s.tyyppi === 'kayttaja' ? 'u' : s.tyyppi[0]) + s.lat.toFixed(5) + ',' + s.lon.toFixed(5);
 }
 function laskeMerkit() {
@@ -809,7 +824,7 @@ function laskeMerkit() {
   for (const t of S.nakyvat) {
     const r = t.p.res, k = sijaintiAvain(r);
     let g = m.get(k);
-    if (!g) m.set(k, g = { key: k, lat: r.sijainti.lat, lon: r.sijainti.lon, tyyppi: r.sijainti.tyyppi, kyla: r.sijainti.tyyppi === 'kyla' ? r.kyla : null, pitaja: r.pitaja, selite: r.sijainti.selite || '', tap: [], ryh: {}, tark: 0 });
+    if (!g) m.set(k, g = { key: k, lat: r.sijainti.lat, lon: r.sijainti.lon, tyyppi: r.sijainti.tyyppi, kyla: r.sijainti.tyyppi === 'kyla' ? r.kyla : null, pitaja: r.pitaja, selite: r.sijainti.selite || '', ulkomaa: r.sijainti.ulkomaa || null, tap: [], ryh: {}, tark: 0 });
     const rk = haaraVari ? tapHaara(t) : TYYPIT[t.tyyppi].ryhma;
     g.tap.push(t); g.ryh[rk] = (g.ryh[rk] || 0) + 1;
     if (r.tila === 'tarkista') g.tark++;
@@ -817,6 +832,7 @@ function laskeMerkit() {
   S.merkit = [...m.values()].sort((a, b) => (a.tyyppi === 'kyla') - (b.tyyppi === 'kyla') || b.tap.length - a.tap.length);
 }
 function merkinNimi(g) {
+  if (g.ulkomaa) return g.ulkomaa.nimi;
   if (g.kyla) return g.kyla.nimi;
   if (g.tyyppi === 'oma') return 'Lähteen koordinaatit';
   if (g.tyyppi === 'kayttaja') return g.selite || (g.tap[0] && g.tap[0].paikka ? g.tap[0].paikka.teksti : 'Oma sijainti');
@@ -919,7 +935,7 @@ const SKLayer = L.Layer.extend({
     if (z >= 10 && this._scr.length < 300) {
       g.font = '12px "Segoe UI",Arial,sans-serif'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.9)'; g.fillStyle = '#1d2a30';
       for (const [x, y, R, mk] of this._scr) {
-        if (mk.tyyppi === 'pitaja') { const t = merkinNimi(mk) + ' (pitäjä)'; g.textAlign = 'center'; g.strokeText(t, x, y + R + 13); g.fillText(t, x, y + R + 13); g.textAlign = 'left'; }
+        if (mk.tyyppi === 'pitaja') { const t = merkinNimi(mk) + (mk.ulkomaa && mk.ulkomaa.kaupunki ? '' : ' (pitäjä)'); g.textAlign = 'center'; g.strokeText(t, x, y + R + 13); g.fillText(t, x, y + R + 13); g.textAlign = 'left'; }
         else { const t = merkinNimi(mk); g.strokeText(t, x + R + 3, y + 4); g.fillText(t, x + R + 3, y + 4); }
       }
     }
@@ -1005,6 +1021,8 @@ function initMap() {
     b.textContent = 'Tallenna karttakuva'; b.title = 'Tallentaa kartan ja sillä näkyvät tapahtumat PNG-kuvana selitteineen ja lähdetietoineen';
     L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
     L.DomEvent.on(b, 'click', () => vie('png'));
+    const b2 = L.DomUtil.create('button', 'mapbtn laajabtn', d); b2.id = 'laajaMapBtn'; b2.type = 'button';   // 0.17
+    L.DomEvent.on(b2, 'click', () => asetaLaaja(!document.body.classList.contains('laajakartta')));
     return d; } });
   new Tallenna().addTo(MAP);
   const Legend = L.Control.extend({ options: { position: 'bottomleft' }, onAdd() {
@@ -1206,13 +1224,18 @@ function kortti(html) {
 }
 function suljeKortti() { S.cardKey = null; S.cardRow = null; $('#card').hidden = true; $('#card').innerHTML = ''; if (MAP) { MAP.invalidateSize(); LAYER._draw(); } }
 const korttiOtsikko = (t, extra) => `<div class="chead"><h2>${esc(t)}</h2>${extra || ''}<button class="btn sm" id="cardBig" title="Suurenna tai pienennä">⇕</button><button class="btn sm" id="cardClose">Sulje ×</button></div>`;
+// 0.17: Suomen ulkopuolisen paikan tiedot kartan kortissa (Ruotsi: Lantmäteriet ja Riksarkivet, muut: Viabundus)
+function ulkomaaKortti(u) {
+  return `<div class="sub">${u.alue ? esc(u.alue) + ' · ' : ''}${esc(u.maa)} · ${esc(u.tyyppiTeksti)}${u.linkki ? ` · <a href="${esc(u.linkki.url)}" target="_blank" rel="noopener">${esc(u.linkki.teksti)}</a>` : ''}</div><div class="note">${esc(u.huomio)}</div>`;
+}
 function avaaMerkki(mk, opts = {}) {
   S.cardKey = mk.key; S.cardRow = null;
   const kk = mk.tyyppi === 'pitaja' && mk.pitaja ? A.kirkonkyla(mk.pitaja.k) : null;
-  let html = korttiOtsikko(merkinNimi(mk) + (mk.tyyppi === 'pitaja' ? ' (pitäjä)' : ''));
+  let html = korttiOtsikko(merkinNimi(mk) + (mk.tyyppi === 'pitaja' ? (mk.ulkomaa && mk.ulkomaa.kaupunki ? ' (kaupunki)' : ' (pitäjä)') : ''));
   if (mk.kyla) html += `<div class="sub">${esc(A.pitajaNimi(mk.kyla))} · maakirjakylä</div>`;
+  if (mk.ulkomaa) html += ulkomaaKortti(mk.ulkomaa);
   if (mk.tyyppi === 'kayttaja' || mk.tyyppi === 'oma') { const lk = lahinKyla(mk.lat, mk.lon); html += `<div class="sub">${mk.tyyppi === 'oma' ? 'Lähteen koordinaatit' : 'Omat koordinaatit'} ${SK.dec(mk.lat, 5)} ${SK.dec(mk.lon, 5)}${mk.pitaja ? ' · ' + esc(mk.pitaja.nimi) : ''}${lk && lk.d <= 20000 ? ` · lähin maakirjakylä <a data-kyla="${lk.rivi.id}">${esc(lk.rivi.nimi)}</a> ${fmtKm(lk.d)}` : ''}</div>`; }
-  if (mk.tyyppi === 'pitaja') html += `<div class="note">Näissä tapahtumissa paikaksi on merkitty vain pitäjä tai kunta, tai kylää ei löytynyt maakirjakylistä. Tapahtumat on sijoitettu ${mk.pitaja && mk.pitaja.kaupunki ? 'kaupungin keskustaan' : kk ? `pitäjän kirkonkylään (${esc(kk.nimi)})` : 'pitäjän kylien keskipisteeseen'}. Paikkoja voi tarkentaa Paikat-välilehdellä.</div>`;
+  if (mk.tyyppi === 'pitaja' && !mk.ulkomaa) html += `<div class="note">Näissä tapahtumissa paikaksi on merkitty vain pitäjä tai kunta, tai kylää ei löytynyt maakirjakylistä. Tapahtumat on sijoitettu ${mk.pitaja && mk.pitaja.kaupunki ? 'kaupungin keskustaan' : kk ? `pitäjän kirkonkylään (${esc(kk.nimi)})` : 'pitäjän kylien keskipisteeseen'}. Paikkoja voi tarkentaa Paikat-välilehdellä.</div>`;
   html += `<h3>Tapahtumat tässä paikassa (${mk.tap.length})</h3>${tapTaulu(mk.tap)}`;
   if (mk.kyla) html += `<h3>Kylän tiedot</h3>${kylanTiedot(mk.kyla)}`;
   else if (kk) html += `<h3>Kirkonkylä: ${esc(kk.nimi)}</h3>${kylanTiedot(kk)}`;
@@ -1239,7 +1262,16 @@ $('#card').addEventListener('click', e => {
 
 /* ---------------- Näkymät ---------------- */
 function tabNyt() { return ($('.vtabs button.act') || {}).dataset?.v; }
+// 0.17: laaja kartta. Luettelopaneeli piiloon ja paikan kortti kartan päälle; valinta muistetaan tässä selaimessa.
+function asetaLaaja(on, muista = true) {
+  document.body.classList.toggle('laajakartta', on);
+  const hb = document.getElementById('laajaBtn'); if (hb) { hb.setAttribute('aria-pressed', on ? 'true' : 'false'); hb.textContent = on ? 'Näytä luettelo' : 'Laaja kartta'; }
+  const mb = document.getElementById('laajaMapBtn'); if (mb) { mb.textContent = on ? '⇤ Näytä luettelo' : '⤢ Laaja kartta'; mb.title = on ? 'Palauttaa luettelopaneelin kartan viereen' : 'Levittää kartan koko ikkunan levyiseksi; paikan tiedot avautuvat kartan päälle'; }
+  if (muista) { try { localStorage.setItem('sukukartta.laajakartta', on ? '1' : '0'); } catch (e) { /* selaimen muisti ei käytössä */ } }
+  if (MAP) setTimeout(() => { MAP.invalidateSize({ animate: false }); if (LAYER) LAYER._draw(); }, 40);
+}
 function naytaNakyma(v) {
+  if (document.body.classList.contains('laajakartta')) asetaLaaja(false);   // luettelon näkymää pyydettiin: paneeli esiin
   $$('.vtabs button').forEach(b => b.classList.toggle('act', b.dataset.v === v));
   $$('#left .view').forEach(d => d.hidden = d.id !== 'v-' + v);
   if (v === 'paikat') renderPaikat(true);
@@ -1330,11 +1362,12 @@ function paikkaListaan(p) {
   const r = p.res;
   if (S.pFilter === 'kayttaja') { if (!S.sanasto[p.avain]) return false; }
   else if (S.pFilter !== 'kaikki' && r.tila !== S.pFilter && !(S.pFilter === 'ei' && r.tila === 'ohita')) return false;
-  if (S.pQuery) { const q = fold(S.pQuery); if (!fold(p.paikka.teksti).includes(q) && !(r.kyla && fold(r.kyla.nimi).includes(q)) && !(r.pitaja && fold(r.pitaja.nimi).includes(q))) return false; }
+  if (S.pQuery) { const q = fold(S.pQuery); if (!fold(p.paikka.teksti).includes(q) && !(r.kyla && fold(r.kyla.nimi).includes(q)) && !(r.pitaja && fold(r.pitaja.nimi).includes(q)) && !(r.ulkomaa && fold(r.ulkomaa.nimi).includes(q))) return false; }
   return true;
 }
 function tulosTeksti(r) {
   if (r.tila === 'ohita') return 'ei kartalle';
+  if (r.tila === 'ulko' && r.ulkomaa) { const u = r.ulkomaa; return u.taso === 'pitaja' ? `${esc(u.maa)}, vain ${esc(u.tyyppiTeksti)}: <b>${esc(u.nimi)}</b>` : `${esc(u.maa)}: <b>${esc(u.nimi)}</b>${u.alue ? ` (${esc(u.alue)})` : ''} · ${esc(u.tyyppiTeksti)}`; }   // 0.17
   if (r.tila === 'ulko') return `Suomen ulkopuolella${r.ulko && (r.ulko.alue || r.ulko.maa) ? `: <b>${esc([r.ulko.paikka, r.ulko.alue, r.ulko.maa].filter((x, i, a) => x && a.indexOf(x) === i).join(', '))}</b>` : ''}`;
   const s = r.sijainti;
   if (s && s.tyyppi === 'kayttaja') return `omat koordinaatit${s.selite ? `: <b>${esc(s.selite)}</b>` : ` <b>${SK.dec(s.lat, 4)} ${SK.dec(s.lon, 4)}</b>`}${r.pitaja ? ` (${esc(r.pitaja.nimi)})` : ''}`;
@@ -1530,6 +1563,7 @@ $('#v-henkilot').addEventListener('click', e => {
 function valitseHenkilo(id) {
   if (!S.henkilot.has(id)) return;
   S.hSel = id;
+  if (document.body.classList.contains('laajakartta')) asetaLaaja(false);   // 0.17
   if (tabNyt() !== 'henkilot') naytaNakyma('henkilot'); else renderHenkilot(false);
   $('#v-henkilot').scrollTop = 0;
   const pol = henkilonPolku();
@@ -1548,7 +1582,7 @@ function lajiTeksti(src) {
   if (!l.suhteita) return 'Tiedostossa ei ole sukulaisuussuhteita, joten näkymä on aina Kaikki henkilöt.';
   if (l.peruste === 'raportti') return l.laji === 'esi' ? `Genin esivanhempiraportti, juuri ${nimi}.` : `Genin jälkipolviraportti, kantaisä tai -äiti ${nimi}.`;
   if (l.laji === 'esi') return `Esipolvitiedosto: ${fmtInt(l.esi)} / ${fmtInt(l.muita)} muuta henkilöä (${pros(l.esi)} %) on tiedoston ensimmäisen henkilön ${nimi} esivanhempia.`;
-  if (l.laji === 'jalki') return `Jälkipolvitiedosto: ${fmtInt(l.jalki)} / ${fmtInt(l.muita)} muuta henkilöä (${pros(l.jalki)} %) on tiedoston ensimmäisen henkilön ${nimi} jälkeläisiä tai heidän puolisoitaan.`;
+  if (l.laji === 'jalki') return `Jälkipolvitiedosto: ${fmtInt(l.jalki)} / ${fmtInt(l.muita)} muuta henkilöä (${pros(l.jalki)} %) on tiedoston ensimmäisen henkilön ${nimi} jälkeläisiä tai heidän puolisoitaan.` + (l.esivanhempia ? ` Lisäksi tiedostossa on ${fmtInt(l.esivanhempia)} heidän esivanhempaansa, joten esivanhempien näkymä toimii kenelle tahansa.` : '');
   return `Kaikki sukulaiset -tiedosto tai metsä: tiedoston ensimmäisen henkilön ${nimi} esivanhempia on ${pros(l.esi)} % ja jälkeläisiä puolisoineen ${pros(l.jalki)} % muista henkilöistä.`;
 }
 const NAKYMAT = [['kaikki', 'Kaikki henkilöt'], ['esi', 'Henkilön esivanhemmat'], ['jalki', 'Henkilön jälkipolvet']];
@@ -1605,7 +1639,7 @@ function renderSuodata() {
     return `<label${n ? '' : ' style="opacity:.55" title="Avatuissa tiedostoissa ei ole tätä tapahtumaa"'}><input type="checkbox" data-ty="${k}" ${S.f.tyypit.has(k) ? 'checked' : ''}> <span class="ty" style="background:${RYHMAT[t.ryhma].vari}"></span>${esc(t.nimi)} <span class="sub">${n ? fmtInt(n) : ''}</span></label>`;
   }).join('');
   const ys = S.tapahtumat.map(t => t.vuosi).filter(y => y != null);
-  $('#fY1').placeholder = ys.length ? Math.min(...ys) : ''; $('#fY2').placeholder = ys.length ? Math.max(...ys) : '';
+  $('#fY1').placeholder = ys.length ? ys.reduce((m, y) => y < m ? y : m, Infinity) : ''; $('#fY2').placeholder = ys.length ? ys.reduce((m, y) => y > m ? y : m, -Infinity) : '';   // 0.17: ei pinon ylivuotoa suurilla tiedostoilla
   $('#fY1').value = S.f.y1 ?? ''; $('#fY2').value = S.f.y2 ?? '';
   $('#fNoYear').checked = S.f.eiVuotta; $('#fVarma').checked = S.f.varma; $('#fTarkista').checked = S.f.tarkista; $('#fPitaja').checked = S.f.pitaja;
   const ok = S.lahteet.filter(s => !s.virhe);
@@ -1723,7 +1757,7 @@ function piirraKarttakuva(taustalla) {
   const ruudut = taustalla ? [...cont.querySelectorAll('.leaflet-tile-pane img.leaflet-tile-loaded')].filter(i => i.naturalWidth) : [];
   const attr = !taustalla ? 'ei liitetty (karttapalvelu ei salli kuvan kopiointia)' : !ruudut.length ? 'ei ladattu (ei verkkoyhteyttä karttapalveluun)' : baseParts().map(l => String(l.options.attribution || '')).filter(Boolean).join(' + ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
   const now = new Date();
-  const t3 = `Kylät: Kansallisarkisto, Suomen kylät 1540–1940, versio 1 (CC BY 4.0) · Taustakartta: ${attr} · Tehty Sukukartta __VERSIO__ -ohjelmalla ${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}`;
+  const t3 = `Kylät: Kansallisarkisto, Suomen kylät 1540–1940, versio 1 (CC BY 4.0)${A.RUOTSI ? ' · Ruotsi: Lantmäteriet (CC0), Riksarkivet TORA (CC BY 4.0)' : ''}${A.VIABUNDUS ? ' · Muut maat: Viabundus 2.1 (CC BY 4.0)' : ''}${A.KAUPUNGIT ? ', Wikidata (CC0)' : ''} · Taustakartta: ${attr} · Tehty Sukukartta __VERSIO__ -ohjelmalla ${now.getDate()}.${now.getMonth() + 1}.${now.getFullYear()}`;
   meas.font = `11px ${F}`; const L3 = wrapText(meas, t3, W - 2 * PAD);
   const BAND = 10 + L1.length * 19 + 8 + rows.length * 24 + 6 + L3.length * 15 - 4;
   // --- piirto ---
@@ -1829,6 +1863,7 @@ const stamp = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 // Sijainnin tarkkuus vientiin: mihin tapahtuma on sijoitettu ja mistä koordinaatit ovat peräisin
 function sijaintiTeksti(r) {
   const s = r && r.sijainti; if (!s) return '';
+  if (s.ulkomaa) return s.ulkomaa.vienti;
   if (s.tyyppi === 'kyla') return 'kylä';
   if (s.tyyppi === 'oma') return 'lähteen koordinaatit';
   if (s.tyyppi === 'kayttaja') return /kartalta/.test(r.tapa) ? 'omat koordinaatit (kartalta osoitettu)' : 'omat koordinaatit';
@@ -1845,7 +1880,7 @@ function tapahtumaRivi(t) {
   return {
     henkilo: hs.map(hNimi).join(' ja '), henkilo_tunniste: hs.map(hTunniste).join(' ja '), elinvuodet: hs.map(h => elinvuodet(h) || '?').join(' ja '),
     tapahtuma: TYYPIT[t.tyyppi].nimi + (t.lisa ? ' (' + t.lisa + ')' : ''), paivamaara: SK.pvmTeksti(t.pvm), vuosi: t.vuosi ?? '',
-    paikka_lahteessa: t.paikka ? t.paikka.teksti : '', kyla: r && r.kyla ? r.kyla.nimi : '', kyla_tunniste: r && r.kyla ? r.kyla.id : '', pitaja: r && r.pitaja ? r.pitaja.nimi : '',
+    paikka_lahteessa: t.paikka ? t.paikka.teksti : '', kyla: r && r.kyla ? r.kyla.nimi : r && r.ulkomaa && r.ulkomaa.taso !== 'pitaja' ? r.ulkomaa.nimi : '', kyla_tunniste: r && r.kyla ? r.kyla.id : r && r.ulkomaa ? r.ulkomaa.tunniste : '', pitaja: r && r.pitaja ? r.pitaja.nimi : r && r.ulkomaa ? (r.ulkomaa.taso === 'pitaja' ? r.ulkomaa.nimi : r.ulkomaa.alue) + (r.ulkomaa.taso === 'pitaja' || r.ulkomaa.alue ? ` (${r.ulkomaa.maa})` : r.ulkomaa.maa) : '',
     sijainti: sijaintiTeksti(r), selite: s && s.selite ? s.selite : '', tunnistus: r ? r.tapa : '', varmuus: r ? TILA[r.tila].nimi : '',
     lat: s ? s.lat : null, lon: s ? s.lon : null, N, E, lahde: (S.lahteet.find(x => x.id === t.lahde) || {}).nimi || '',
     haara: haaraKoodit().length ? [...tapHaarat(t)].sort((a, b) => S.haaraJarj.indexOf(a) - S.haaraJarj.indexOf(b)).map(haaraNimi).join(', ') : '',
@@ -1955,8 +1990,11 @@ const dlg = $('#helpDlg');
 $('#helpBtn').addEventListener('click', () => { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); });
 $('#helpClose').addEventListener('click', () => dlg.close ? dlg.close() : dlg.removeAttribute('open'));
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
-$('#buildInfo').textContent = `Kyläaineisto: ${RAW.meta.lahde}, ${fmtInt(RAW.meta.rivit)} kylää. Ohjelma rakennettu ${RAW.meta.rakennettu}.`;
+$('#buildInfo').textContent = `Kyläaineisto: ${RAW.meta.lahde}, ${fmtInt(RAW.meta.rivit)} kylää.${A.RUOTSI ? ` Ruotsi: ${fmtInt(A.RUOTSI.pitajia)} pitäjää ja kaupunkia (Lantmäteriet), ${fmtInt(A.RUOTSI.kylia)} kylää (Riksarkivet, TORA).` : ''}${A.VIABUNDUS ? ` Muut maat: ${fmtInt(A.VIABUNDUS.paikkoja)} kaupunkia ja kylää (Viabundus)${A.KAUPUNGIT ? ` ja ${fmtInt(A.KAUPUNGIT.kaupunkeja)} nykyistä kaupunkia sekä ${fmtInt(A.KAUPUNGIT.inkeri)} Inkerin pitäjää (Wikidata)` : ''}.` : ''} Ohjelma rakennettu ${RAW.meta.rakennettu}.`;
 initMap();
+// 0.17: laajan kartan painikkeet ja edellisellä kerralla valittu näkymä
+$('#laajaBtn').addEventListener('click', () => asetaLaaja(!document.body.classList.contains('laajakartta')));
+{ let laaja = false; try { laaja = localStorage.getItem('sukukartta.laajakartta') === '1'; } catch (e) { /* selaimen muisti ei käytössä */ } asetaLaaja(laaja, false); }
 paivitaKaikki({});
 window.SUKUKARTTA = { S, A, tuo };   // testausta varten
 </script>

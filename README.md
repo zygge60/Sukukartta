@@ -1,10 +1,10 @@
 # Sukukartta
 
-**Versio 0.10.2** (10.12.2026) · vaihe 1, tiedoston lajin tunnistus ja näkymän valinta, jälkipolvinäkymä, sukuhaarat, elossa olevien piilotus valinnalla, Genin raportit (PDF ja teksti), Suomen ulkopuolisten paikkojen tunnistus, karttakuvan tallennus, CSV-taulukot, käänteinen järjestys paikkamerkinnöissä ja omat koordinaatit
+**Versio 0.17** (19.12.2026) · vaihe 1, tiedoston lajin tunnistus ja näkymän valinta, jälkipolvinäkymä, sukuhaarat, elossa olevien piilotus valinnalla, Genin raportit (PDF ja teksti), Suomen ulkopuolisten paikkojen tunnistus, Ruotsin pitäjät ja kylät sekä muiden Itämeren maiden kaupungit kartalla, laaja kartta, karttakuvan tallennus, CSV-taulukot, käänteinen järjestys paikkamerkinnöissä ja omat koordinaatit
 
-Selaimessa toimiva ohjelma, jolla sukututkija voi sijoittaa sukututkimuksensa henkilöt ja elämäntapahtumat kartalle Kansallisarkiston paikkatietoaineiston *Suomen kylät 1540–1940* avulla. Ohjelma lukee GEDCOM-tiedoston sekä Genin esivanhempi- ja jälkipolviraportit PDF- tai tekstitiedostona, etsii jokaisen tapahtuman paikkamerkinnästä pitäjän ja kylän ja hakee niiden yhdistelmän aineiston 14 172 maakirjakylän joukosta.
+Selaimessa toimiva ohjelma, jolla sukututkija voi sijoittaa sukututkimuksensa henkilöt ja elämäntapahtumat kartalle Kansallisarkiston paikkatietoaineiston *Suomen kylät 1540–1940* avulla. Ohjelma lukee GEDCOM-tiedoston sekä Genin esivanhempi- ja jälkipolviraportit PDF- tai tekstitiedostona, etsii jokaisen tapahtuman paikkamerkinnästä pitäjän ja kylän ja hakee niiden yhdistelmän aineiston 14 172 maakirjakylän joukosta. Ruotsin paikat sijoitetaan Ruotsin pitäjiin ja 1600-luvun kartoilla oleviin kyliin, ja muiden Itämeren maiden paikat Pohjois-Euroopan esimodernin liikenteen aineiston (Viabundus) ja Wikidatan kaupunkeihin.
 
-Ohjelma on yksi HTML-tiedosto, jonka sisällä ovat kyläaineisto, ohjelmakoodi, karttakirjasto ja PDF-kirjasto. Asennuksia tai palvelinta ei tarvita, ja sukutiedot käsitellään vain käyttäjän selaimessa.
+Ohjelma on yksi HTML-tiedosto, jonka sisällä ovat kylä- ja paikka-aineistot, ohjelmakoodi, karttakirjasto ja PDF-kirjasto. Asennuksia tai palvelinta ei tarvita, ja sukutiedot käsitellään vain käyttäjän selaimessa.
 
 ## Käyttö
 
@@ -15,6 +15,25 @@ Ohjelman voi käyttää verkossa (GitHub Pages, tiedosto `index.html`) tai omalt
 3. Tarkista ehdotetut paikat **Paikat**-välilehdellä ja katso tulos kartalta.
 
 Sukutiedostot luetaan vain selaimessa: ne eivät lähde koneelta verkkoversiossakaan. Verkosta haetaan vain taustakartat. Tarkempi ohje on ohjelman Ohje-sivulla.
+
+## Muutokset versiossa 0.17
+
+**Suomen ulkopuoliset paikat kartalle.** Aiemmin Suomen ulkopuoliset paikat vain tunnistettiin, mutta niitä ei sijoitettu kartalle. Nyt ne sijoitetaan kolmen avoimen aineiston avulla:
+
+- **Ruotsi:** 2 473 pitäjää (Lantmäteriet, pitäjärajat) ja 11 904 kylää vuosien 1630–1655 geometrisilta kartoilta (Riksarkivet, TORA). Paikka sijoitetaan pitäjään tai kaupunkiin ja, jos merkinnässä on pitäjän kylä, kylään. Kylää haetaan vain pitäjän rajojen sisältä. Tunnistus käyttää merkinnän maakuntaa ja lääniä (myös vanhat läänit ja läänikirjaimet kuten *Filipstad (S)* ja *Kopparberget, Falun, W*), suomenkielisiä nimiä (*Tukholma*), vanhoja kirjoitusasuja (*Gefle*) ja Tukholman kaupunkiseurakuntia. Samannimisistä pitäjistä valitaan se, jonka alueelle merkinnän muut osat ja maakunta sopivat; jos valinta jää epävarmaksi, se kerrotaan sijainnin selitteessä.
+- **Muut Itämeren maat:** Viabundus 2.1 (6 734 paikkaa, joista 1 540 kaupunkia, Saksa, Tanska, Viro, Latvia, Liettua, Puola, Venäjä, Norja ym.). Paikka haetaan merkinnän maan ja alueen (Saksan osavaltiot, Tanskan alueet, Viron maakunnat, Venäjän alueet) mukaan. Ensisijainen nimi voittaa rinnakkaisnimen (*Frankfurt am Main* ennen Frankfurt (Oder) -nimistä paikkaa), ja yli 250 km alueesta oleva ehdokas hylätään.
+- **Kaupungit, joita Viabundus ei kata:** 220 kaupunkia Wikidatasta (Pietari, Petroskoi, Moskova, Oslo, Kaunas …) ja 28 Inkerin luterilaista pitäjää kirkonkylineen. Inkerin pitäjä näytetään pitäjätasolla.
+
+Kartan kortissa näkyvät paikan maa, alue, aineisto ja linkki lähteeseen. Suomen paikkojen tunnistus ei muuttunut. Testiaineistossa (Genin raportit, 352 Ruotsin tapahtumaa) Ruotsin tapahtumista 320 sai sijainnin (305 pitäjä tai kaupunki, 15 kylä).
+
+**Muut muutokset**
+- **Laaja kartta:** kartan saa koko ikkunan levyiseksi painikkeella yläpalkista tai kartan ohjaimista. Paikan kortti näkyy silloin kartan päällä. Valinta muistetaan selaimessa. Näkymä palaa tavalliseksi, kun henkilö valitaan.
+- **Genin raporttien aikamääreet:** *noin ennen vuotta 1618*, *aikaisemmin kuin 2. kesäkuuta 1732*, *päivämäärien 1577 ja 1635 välissä*, aikavälit, vuodettomat päivämäärät ja ruotsinkieliset *Död efter 1692* ja *Levde ännu 1614* luetaan ajaksi. Aiemmin ne jäivät paikan nimeen ja vuosi puuttui.
+- **Taivutetut kylännimet:** *Oriveden kylä*, *Lahdenkylässä* → Orivesi, Lahti (genetiivistä perusmuoto).
+- **Pelkkä kylännimi ilman pitäjää** hyväksytään tarkistettavaksi, jos kaikki samannimiset maakirjakylät ovat enintään 15 km päässä toisistaan.
+- **Läänin lyhenne nimen edessä** (*ul Turku*, *vpl Kirvu*) tunnistetaan.
+- **Pitäjien rinnakkaisnimiä:** Kuusjärvi (Outokumpu), Turtola (Pello), Ruokolax.
+- **Jälkipolvitiedosto, jossa on myös puolisoiden esivanhemmat,** tunnistetaan jälkipolvitiedostoksi, ja esivanhempien näkymä toimii kenelle tahansa sen henkilölle.
 
 ## Ominaisuudet (vaihe 1)
 
@@ -43,7 +62,7 @@ Sukutiedostot luetaan vain selaimessa: ne eivät lähde koneelta verkkoversiossa
 - **Käänteinen järjestys** (*pitäjä, kylä, talo*): jos pitäjää edeltävistä osista ei löydy kylää, kylää haetaan pitäjän jälkeen olevista osista (*Orivesi, Pehula, Maunula* → Pehula). Jos merkinnässä on kaksi pitäjän nimeä eikä oikeanpuoleisimman pitäjän kylistä löydy mitään, kokeillaan toista pitäjää (*Orivesi Pajukanta Sakkola* → Oriveden Pajukanta). Käänteisessä järjestyksessä hyväksytään vain tarkka nimi tai vanha kirjoitusasu, pitäjän kaimakylä ohitetaan (*Haapasaari, Aspö*), toisiinsa liittyviä pitäjiä (*Kangasala, Orivesi*) ei vaihdeta, ja tulos merkitään aina tarkistettavaksi. Testitiedostoissa (6 346 erilaista merkintää) muutos koski 47 merkintää, jotka olivat aiemmin vain pitäjän tasolla.
 - Ehdokkaat pisteytetään tason, kylän olemassaoloajan ja tapahtumavuotta lähimmän pitäjätiedon perusteella. Jos kaksi kylää sopii yhtä hyvin, paikka merkitään tarkistettavaksi.
 - Pitäjätason tapahtumat sijoitetaan pitäjän kirkonkylään tai kaupungin keskustaan.
-- **Suomen ulkopuoliset paikat** tunnistetaan ennen pitäjän hyväksymistä, jotta esimerkiksi Inkerin *Lempaala* ei sekoitu Hämeen Lempääläksi. Paikka merkitään Suomen ulkopuoliseksi, jos merkinnässä on vieras maa tai Suomen ulkopuolinen alue (Inkeri, Itä-Karjala, Ruotsin läänit ja maakunnat, Yhdysvaltain osavaltiot …), jos pitäjän paikalla on Inkerin pitäjä tai ulkomainen kaupunki (Pietari, Tallinna, Tukholma …) tai jos lähteen koordinaatit ovat yli 40 km päässä lähimmästä maakirjakylästä. Venäjä-merkintäinen paikka hyväksytään, jos pitäjä tunnistetaan tarkasti (luovutettu Karjala, myös nykyiset nimet kuten *Vyborg* ja *Priozersk*). Ruotsi-merkintäinen paikka hyväksytään, jos merkinnässä on Suomen lääni tai maakunta (Ruotsin vallan aika). Suomen ulkopuolisia paikkoja ei sijoiteta kartalle; käyttäjä voi valita *Tulkitse Suomen paikaksi* tai, jos lähteessä on koordinaatit, *Käytä lähteen koordinaatteja*.
+- **Suomen ulkopuoliset paikat** tunnistetaan ennen pitäjän hyväksymistä, jotta esimerkiksi Inkerin *Lempaala* ei sekoitu Hämeen Lempääläksi. Paikka merkitään Suomen ulkopuoliseksi, jos merkinnässä on vieras maa tai Suomen ulkopuolinen alue (Inkeri, Itä-Karjala, Ruotsin läänit ja maakunnat, Yhdysvaltain osavaltiot …), jos pitäjän paikalla on Inkerin pitäjä tai ulkomainen kaupunki (Pietari, Tallinna, Tukholma …) tai jos lähteen koordinaatit ovat yli 40 km päässä lähimmästä maakirjakylästä. Venäjä-merkintäinen paikka hyväksytään, jos pitäjä tunnistetaan tarkasti (luovutettu Karjala, myös nykyiset nimet kuten *Vyborg* ja *Priozersk*). Ruotsi-merkintäinen paikka hyväksytään, jos merkinnässä on Suomen lääni tai maakunta (Ruotsin vallan aika). Suomen ulkopuolinen paikka sijoitetaan Ruotsin pitäjiin ja kyliin, Viabunduksen paikkoihin tai Wikidatan kaupunkeihin (ks. *Muutokset versiossa 0.17*); jos paikkaa ei löydy, sitä ei sijoiteta kartalle. Käyttäjä voi valita *Tulkitse Suomen paikaksi* tai, jos lähteessä on koordinaatit, *Käytä lähteen koordinaatteja*.
 
 **Tarkistus ja paikkasanasto**
 - Paikat-välilehdellä jokainen erilainen paikkamerkintä on kerran perusteluineen ja ehdokkaineen.
@@ -73,8 +92,13 @@ Sukutiedostot luetaan vain selaimessa: ne eivät lähde koneelta verkkoversiossa
 | `sukukartta.html` | Ohjelma. Aineisto, ohjelmakoodi ja karttakirjasto ovat tiedoston sisällä. |
 | `index.html` | Sama ohjelma GitHub Pagesia varten |
 | `aineisto/` | Kansallisarkiston kyläaineisto *Suomen kylät 1540–1940* (CSV), josta ohjelma rakennetaan, ja sen lähdetiedot |
+| `aineisto/ruotsi.json` | Ruotsin pitäjät ja kaupungit (Lantmäteriet) ja kylät (Riksarkivet, TORA) tiivistettyinä; tehty skriptillä `tyokalut/ruotsi_aineisto.py` |
+| `aineisto/viabundus.json` | Viabundus 2.1:n paikat (Pohjois-Eurooppa 1350–1650) ilman Suomea ja Ahvenanmaata, nykyisine maakoodeineen; tehty skriptillä `tyokalut/viabundus_aineisto.py` |
+| `aineisto/kaupungit.json` | Itämeren alueen kaupungit, joita Viabundus ei kata, ja Inkerin pitäjät (Wikidata) |
 | `aineisto/Viipurin_laanin_maarekisterit_kylat.tsv`, `…_niteet.tsv` | Viipurin läänin luovutettujen kuntien rekisterikylät maarekisterien sisällysluetteloista luettuina (148 nidettä, 46 kuntaa, 1 174 kylää) ja yhdistettyinä kyläaineistoon. Taulukoiden `tyokalut/kunnat_1939.tsv` ja `tyokalut/maarekisteri_kylat.tsv` lähdeaineisto; ohjelma ei lue näitä tiedostoja. |
 | `tyokalut/build.py` | Rakennusskripti, joka tekee ohjelman kyläaineistosta ja pohjasta |
+| `tyokalut/ruotsi_aineisto.py` | Tekee tiedoston `aineisto/ruotsi.json` Lantmäteriet'n pitäjärajoista (GeoJSON) ja TORAn kylistä (CSV). Vaatii shapely-kirjaston. |
+| `tyokalut/viabundus_aineisto.py` | Tekee tiedoston `aineisto/viabundus.json` Viabunduksen CSV-tiedostoista (nodes.csv, alternativenames.csv). Vaatii reverse_geocoder-kirjaston. |
 | `tyokalut/pitajanimet.py` | Kyläaineiston pitäjämerkintöjen pilkkominen hakuavaimiksi (kappelit, genetiivit) |
 | `tyokalut/logiikka.js` | Jäsentimet, elossa olevien arviointi ja paikantunnistus (toimii myös Node.js:ssä) |
 | `tyokalut/pohja.html` | Käyttöliittymä |
@@ -99,6 +123,15 @@ python tyokalut/build.py
 tai anna CSV-tiedoston polku: `python tyokalut/build.py polku/Suomen_kylat_v2.csv`. Skripti vaatii vain Pythonin (3.8 tai uudempi) vakiokirjaston ja kirjoittaa tiedostot `sukukartta.html` ja `index.html`. Käyttöliittymää muutetaan tiedostossa `tyokalut/pohja.html` ja tunnistusta tiedostossa `tyokalut/logiikka.js`.
 
 Jos kansio `tyokalut/lib/pdfjs` puuttuu, ohjelma rakennetaan ilman PDF-tukea.
+
+Suomen ulkopuolisten paikkojen aineistot luetaan valmiista tiedostoista `aineisto/ruotsi.json`, `aineisto/viabundus.json` ja `aineisto/kaupungit.json`. Jos jokin niistä puuttuu, ohjelma rakennetaan ilman sitä. Ruotsin ja Viabunduksen aineiston voi tehdä uudelleen lähdetiedostoista (lataa ne Zenodosta, ks. `aineisto/README.md`):
+
+```
+python tyokalut/ruotsi_aineisto.py socken-lantmateriet.geojson Basic_settlement_unit_v1.0.csv aineisto/ruotsi.json
+python tyokalut/viabundus_aineisto.py nodes.csv alternativenames.csv aineisto/viabundus.json
+```
+
+Skriptit tarvitsevat kirjastot shapely ja reverse_geocoder (`pip install shapely reverse_geocoder`).
 
 ## Testaus
 
@@ -157,6 +190,7 @@ Kylään sijoittumatta jääneet merkinnät ovat enimmäkseen taloja tai torppia
 - PDF-tiedostoista luetaan Genin esivanhempi- ja jälkipolviraportit. Muiden ohjelmien PDF-raportteja ja HisKi-hakujen tuloksia ei vielä tueta.
 - Genin raporteissa on vain syntymä, kuolema ja (jälkipolviraportissa) vihkiminen. Kasteet, hautaukset ja kaikki paikan osat saa vain GEDCOM-viennistä. Jälkipolviraportista kannattaa käyttää PDF-versiota.
 - Sama henkilö eri tiedostoissa näkyy kahtena henkilönä (tiedostoja ei yhdistetä).
+- **Suomen ulkopuoliset paikat:** Ruotsin kylät ovat 1630–1655 karttojen kyliä, ja kartat kattavat lähinnä Etelä- ja Keski-Ruotsin. Pohjois-Ruotsin ja Norjan paikat sijoittuvat yleensä vain pitäjään tai kaupunkiin. Muissa maissa paikka löytyy, jos se on Viabunduksessa (kaupungit, kylät ja tullipaikat 1350–1650) tai Wikidatan kaupunkien joukossa. Inkerin pitäjistä puuttuvat Venjoki, Inkere ja Väärnoja; Soikkolan sijainti on likimääräinen.
 - **Tietosuoja:** älä vie repositorioon omia sukutiedostojasi (`.ged`, `.txt`, `.pdf`). Tiedosto `.gitignore` estää niiden lisäämisen gitillä, mutta ei GitHubin selainlatauksessa.
 
 ## Lähteet ja lisenssit
@@ -164,6 +198,10 @@ Kylään sijoittumatta jääneet merkinnät ovat enimmäkseen taloja tai torppia
 - **Ohjelma:** © 2026 Jari Aro. MIT-lisenssi (`LICENSE`). Lisenssi koskee ohjelmakoodia; aineistoilla ja kirjastoilla on omat lisenssinsä alla.
 - **Kyläaineisto:** Kansallisarkisto, *Suomen kylät 1540–1940*, versio 1 (20.12.2023). CC BY 4.0. https://doi.org/10.5281/zenodo.10408884 (`aineisto/`, mukana myös valmiissa ohjelmassa)
 - **Paikannimet:** Maanmittauslaitoksen nimistöaineisto 2023_01, CC BY 4.0 (osana kyläaineistoa).
+- **Ruotsin pitäjät:** Lantmäteriet, *Geoshapes för socknar i Sverige*, v1.2. CC0 1.0. https://doi.org/10.5281/zenodo.15021532
+- **Ruotsin kylät:** Riksarkivet (Karsvall, O. ym.), *Nationalutgåva av de äldre geometriska kartorna 1630–1655*, Basic_settlement_unit v1.0 (TORA). CC BY 4.0. https://doi.org/10.5281/zenodo.15121019
+- **Muiden maiden paikat:** Holterman, B. ym., *Viabundus. Map of premodern European transport and mobility*, versio 2.1. CC BY 4.0. https://zenodo.org/records/25012263
+- **Kaupungit ja Inkerin pitäjät:** Wikidata, haettu 19.12.2026. CC0 1.0.
 - **Pitäjänkartaston luettelo:** Kansallisarkiston Astia-palvelu (haettu 26.11.2026).
 - **Luovutetun Karjalan kylien kunnat ja kirjoitusasut** (`tyokalut/kunnat_1939.tsv`, `tyokalut/maarekisteri_kylat.tsv`): Kansallisarkisto, Viipurin läänin maanmittauskonttorin maanmittausarkisto, *Maarekisterit* (148 nidettä; https://digihakemisto.net/aineisto/773557464). Rekisterikylät on luettu niteiden sisällysluetteloista rekisterin kuvista 10.12.2026 ja koottu taulukoihin `aineisto/Viipurin_laanin_maarekisterit_*.tsv`; Terijoen kylät ovat Digihakemiston nidekuvausten mukaiset. Kylät on yhdistetty kyläaineistoon nimen ja sijainnin perusteella.
 - **Taustakartat:** Esri, OpenTopoMap (CC BY-SA), © OpenStreetMapin tekijät (ODbL); venäläiset topografiset kartat © Maanmittauslaitos, jakelu CSC Paituli (CC BY 4.0).
