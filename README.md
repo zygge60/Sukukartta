@@ -58,7 +58,7 @@ Oletus on aineistokohtainen: jos sama nimi on aineiston muissa merkinnöissä va
 
 **Aineiston korjaukset.** Kyläaineiston pitäjämerkintä *Kemijärvi, Kuolajärven Lapin seurakunta* ei enää liitä kylää Lapin pitäjään (Tl), ja *Mynämäki, Karjalan kappeli* on Karjalan (Tl) eikä Karjaan kappeli. Korjaukset tehdään ohjelman käynnistyessä (`tyokalut/logiikka.js`); juurisyy on avainten muodostuksessa (`tyokalut/pitajanimet.py`).
 
-**Vaikutus koeaineistossa.** Laajassa Genistä kootussa koeaineistossa (57 109 erilaista paikkamerkintää, 392 146 tapahtumaa) muutos koski 239 merkintää (506 tapahtumaa). Karjalan tai Lapin pitäjään (Tl) oli sijoittunut 54 merkintää, joista yksikään ei kuulunut sinne: 33 on nyt Suomen ulkopuolella (Venäjän Karjala), 12 jää sijoittamatta ja 9 sijoittuu oikeaan pitäjään tai kylään. Näihin pitäjiin jäävät vain merkinnät, joissa pitäjä on nimetty (*Lappi Tl*, *Karjala Tl*, *Lapin hautausmaa, Lappi*). Kylä löytyi alueelta 33 merkinnälle, lähialueen laajennettu raja toi kylän 56 merkinnälle ja sumean haun laajennettu raja 27 merkinnälle. Petsamoon sijoittui 15, Sallaan 15 ja Muonioon 7 merkintää. Aiheeton tarkistusmerkintä poistui 25 merkinnältä (*Viipuri, Karjala*, *Karjala, Pielavesi*, *Kannas, Viitasaari*). Kyläaineistosta muodostetuissa 41 556 koemerkinnässä (*kylä, pitäjä*) ero oli 39 merkinnässä, kaikki Lapin ja Karjalan kaimoja tai Muonionniskan nimi.
+**Vaikutus.** Karjalan ja Lapin pitäjään (Tl) sijoittuvat enää merkinnät, joissa pitäjä on nimetty (*Lappi Tl*, *Karjala Tl*, *Lapin hautausmaa, Lappi*) tai joissa muu merkintä osoittaa pitäjään. Venäjän Karjalan paikat ovat Suomen ulkopuolella, ja aiheeton tarkistusmerkintä poistui esimerkiksi merkinnöiltä *Viipuri, Karjala*, *Karjala, Pielavesi* ja *Kannas, Viitasaari*. Kyläaineistosta muodostetuissa 41 556 koemerkinnässä (*kylä, pitäjä*) tunnistus muuttui 39 merkinnässä, jotka kaikki ovat Lapin ja Karjalan kaimoja tai Muonionniskan nimiä.
 
 ## Muutokset versiossa 0.17
 
@@ -158,7 +158,6 @@ Kartan kortissa näkyvät paikan maa, alue, aineisto ja linkki lähteeseen. Suom
 | `tyokalut/lib/` | Leaflet 1.9.4 -karttakirjasto ja sen lisenssi |
 | `tyokalut/lib/pdfjs/` | pdf.js 6.5.438 (Mozilla) PDF-tiedostojen lukemiseen ja sen lisenssi |
 | `testit/` | Testit ja vertailutyökalut. Selaintestit (Playwright): `aja_kaikki.py` (ajaa kaikki), `selaintesti.py`, `selaintesti2.py`, `selaintesti3.py`, `selaintesti_pdf.py`, `selaintesti_csv.py`, `selaintesti_koord.py`, `selaintesti_tapkoord.py`, `selaintesti_kuva.py`, `selaintesti_ulko.py` ja yhteinen `apu.py`. Node.js: `testaa.js` (tunnistuksen yhteenveto), `vertaa_tunnistus.js` (kahden logiikkaversion vertailu), `vertaa.js` (kahden tiedoston sukulaisuussuhteiden vertailu), `uskottavuus.js` (luetun aineiston uskottavuustarkistus), `pdf_node.js` (PDF:n luku Node.js:llä) ja `testaa_alueet.js` (alueiden ja samannimisten pitäjien tunnistuksen testi, lukee aineiston valmiista ohjelmasta). Kansiossa ei ole aineistoa. |
-| `poimi_paikat.py` | Poimii SQLite-tietokannasta pelkät paikkamerkinnät (ei henkilötietoja) tunnistuksen testaamista varten |
 | `LICENSE` | Ohjelman lisenssi (MIT) |
 
 ## Ohjelman rakentaminen
@@ -216,7 +215,6 @@ Kuvakaappaukset ja tallennetut tiedostot menevät väliaikaiskansion alikansioon
 - `node testit/uskottavuus.js tiedosto…` etsii luetusta aineistosta epäuskottavia kohtia (kahdesti syntyneet, roolien ja sukupolvien ristiriidat, epätodennäköiset iät).
 
 - `node testit/testaa_alueet.js` tarkistaa alueiden ja samannimisten pitäjien tunnistuksen (Karjala, Lappi, osa-alueet, kylä alueelta, harvaan asutut alueet, Petsamo, Kuolajärvi, Muonionniska). Testi lukee aineiston valmiista `sukukartta.html`-tiedostosta, ja sen merkinnät ovat kyläaineiston paikannimiä, joten omia tiedostoja ei tarvita.
-- `python3 poimi_paikat.py kanta.db` poimii SQLite-tietokannasta (esim. Genistä koottu sukutietokanta) pelkät erilaiset paikkamerkinnät, niiden lukumäärät ja vuosivälit tiedostoon `kanta_paikat.tsv`. Tiedostossa ei ole henkilötietoja, joten sillä voi testata tunnistusta laajalla aineistolla.
 
 PDF-tiedostojen lukemiseen Node.js:ssä tarvitaan `npm install pdfjs-dist` tai ympäristömuuttuja `PDFJS_DIST`, joka osoittaa pdfjs-dist-pakettiin. Selaimessa PDF luetaan ohjelmaan upotetulla kirjastolla.
 
