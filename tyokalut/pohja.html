@@ -110,6 +110,10 @@ table.evt th{text-align:left;font-size:.78rem;color:var(--muted);font-weight:600
 table.evt td{padding:4px 6px;border-bottom:1px solid #efeae0;vertical-align:top}
 table.evt tr.go{cursor:pointer}
 table.evt tr.go:hover{background:#eef4f6}
+table.evt .tkb{float:right;margin:0 0 2px 8px}
+@media (max-width:520px){table.evt .tkb{float:none;display:block;margin:0 0 4px}}
+table.evt tr.kedit td{background:#fffdf8;border-bottom:1px solid var(--line)}
+table.evt tr.kedit .kbox{margin-top:0}
 .ty{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:middle}
 .pnav a{cursor:pointer}
 .fgrid{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px}
@@ -356,8 +360,8 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       <tr><td>1</td><td>Täsmälleen sama nimi (nykyinen nimi, vanha kirjoitusasu tai muu nimimuoto)</td><td>Kääpälä → Kääpälä</td><td>varma</td></tr>
       <tr><td>2</td><td>Sama normalisoitu kirjoitusasu (w/v, c/k, th/t, kaksoiskirjaimet, -inen/-is…)</td><td>Kuifvala → Kuivala</td><td>varma</td></tr>
       <tr><td>3</td><td>Merkintä on kylän nimen alku</td><td>Pyötsiä → Pyötsiälä</td><td>tarkista</td></tr>
-      <tr><td>4</td><td>Yhden tai kahden kirjaimen ero. Jos kylä on yli 20 km päässä pitäjän kirkonkylästä, se jää ehdokkaaksi ja paikka sijoitetaan kirkonkylään.</td><td>Lötilä → Lyöttilä</td><td>tarkista</td></tr>
-      <tr><td>5</td><td>Sama nimi naapuripitäjässä enintään 15 km päässä pitäjän kylistä (kappelit, muuttuneet rajat)</td><td>Hiitelä, Artjärvi → Hiitelä (Orimattila)</td><td>tarkista</td></tr>
+      <tr><td>4</td><td>Yhden tai kahden kirjaimen ero. Jos kylä on yli 20 km päässä pitäjän kirkonkylästä (harvaan asutulla alueella kauempana, ks. alla), se jää ehdokkaaksi ja paikka sijoitetaan kirkonkylään.</td><td>Lötilä → Lyöttilä</td><td>tarkista</td></tr>
+      <tr><td>5</td><td>Sama nimi naapuripitäjässä enintään 15 km päässä pitäjän kylistä (kappelit, muuttuneet rajat; harvaan asutulla alueella kauempana, ks. alla)</td><td>Hiitelä, Artjärvi → Hiitelä (Orimattila)</td><td>tarkista</td></tr>
       <tr><td>–</td><td>Kylää ei löydy (talo, torppa tai aineistosta puuttuva kylä) tai merkinnässä on vain pitäjä</td><td>Kakkuri, Teuva</td><td>pitäjätaso</td></tr>
     </table>
     <p><b>Pitäjän kaimakylä.</b> Jos merkinnässä on pitäjän nimi myös kylänä (<i>Hovi, Valkeala 2, Valkeala</i>, <i>Maisonvaara, Liperin kylä, Liperi</i>), se luetaan pitäjän samannimiseksi kyläksi tai kirkonkyläksi, ja muut osat ovat talon nimiä. Muu osa voittaa vain, jos se löytyy kyläluettelosta tarkalla nimellä tai vanhalla kirjoitusasulla. Pelkkää toistoa (<i>Orivesi, Orivesi</i>) ei tulkita kyläksi, koska Genin paikkatiedoissa kunnan nimi toistuu usein. Saman pitäjän nimi kahdella kielellä (<i>Ruotsinpyhtää, Strömfors</i>) ei myöskään ole kylä.</p>
@@ -367,6 +371,10 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     <p><b>Sumeasti tunnistettu pitäjä.</b> Jos merkinnässä ei ole tarkasti tunnistettavaa pitäjää, ohjelma hyväksyy pitäjäksi myös nimen, joka eroaa pitäjän nimestä kirjaimen verran. Jos tällainen osa on kuitenkin jonkin kylän tarkka nimi, kylä voittaa, kun lähteen koordinaatit ovat enintään 20 km päässä kylästä, kun merkinnässä on saman kylän toinen nimimuoto tai kun nimi on vain yhdellä kylällä (<i>Munkkala, Munkeby</i> → Munkkalan kylä Porvoossa, ei Munsalan pitäjä). Jos samannimisiä kyliä on useita eri puolilla Suomea, paikka jää sumean pitäjän kirkonkylään, mutta kylät ovat ehdokkaina. Jos CSV-tiedoston koordinaatit ovat yli 20 km päässä sumeasti tunnistetusta pitäjästä, paikka sijoitetaan koordinaatteihin. Tulos jää aina tarkistettavaksi, ja kortin painikkeella <i>Pitäjä …</i> paikan voi siirtää sumeasti tunnistettuun pitäjään.</p>
     <p><b>Kaksikieliset merkinnät.</b> Kylä ja pitäjä voivat olla merkinnässä sekä suomeksi että ruotsiksi (<i>Munkkala, Munkeby, Porvoo, Borgå</i>). Ohjelma tunnistaa pitäjän ruotsinkielisen nimen samaksi pitäjäksi, myös läänin nimiset pitäjät (<i>Viipuri, Viborg</i>, <i>Kymi, Kymmene</i>, <i>Mikkeli, S:t Michel</i>), ja S:t-alkuiset nimet (<i>S:t Marie</i> = Maaria). GEDCOM-tiedoston erillisessä pitäjäkentässä (CITY) voi olla kaksi nimeä pilkulla tai yhdysmerkillä erotettuina (<i>Porvoo, Borgå</i>, <i>Borgå-Porvoo</i>, <i>Turku-Åbo</i>). Pelkkä pitäjän nimi kahdella kielellä (<i>Sipoo, Sibbo</i>) sijoitetaan pitäjän kirkonkylään eikä samannimiseen kylään. Läänin nimistä pitäjää (Kymi, Viipuri, Turku, Kuopio, Mikkeli) ei ohiteta läänin nimenä, jos sen vasemmalla oleva pitäjän nimi on tunnistettu vain sumeasti ja se on läänin ulkopuolella tai jos merkinnän muut osat ovat sen kyliä (<i>Simola, Laajakoski, Kymi</i> → Laajakoski Kymissä, ei Sippola).</p>
     <p><b>Maakunta tai lääni merkinnässä.</b> Jos tulkinta on selvästi merkinnän maakunnan tai läänin ulkopuolella, ohjelma etsii alueelta sopivamman tulkinnan. Ensin se kokeilee, onko pitäjäksi tulkittu osa alueen tai talon nimi (<i>Viipuri, Karjala</i> → Viipuri, ei Mynämäen Karjala; <i>Högfors, Mäenpää, Kymi, Viipurin lääni</i> → Korkeakoski Kymissä, ei Karkkila). Sitten se kokeilee suluissa olevaa rinnakkaisnimeä (<i>Salo (Saloinen), Pohjois-Pohjanmaa</i> → Saloinen) ja lopuksi alueen samannimistä kylää (<i>Valkjärvi, Uusimaa</i> → Valkjärven kylä Nurmijärvellä). Muutettu paikka merkitään tarkistettavaksi, ja selitys kertoo syyn. Läänien rajat ovat ohjelmassa karkeita, joten rajaseudulla on 30 km:n marginaali.</p>
+    <p><b>Alueen nimi vai samanniminen pitäjä.</b> Karjala ja Lappi ovat sekä alueita että pitäjiä: Karjalan pitäjä (Karjala Tl) on Turun ja Porin läänissä Mynämäen naapurissa ja Lapin pitäjä (Lappi Tl) Satakunnassa Rauman lähellä. Läänin lyhenne tai sana pitäjä tekee nimestä pitäjän (<i>Lappi Tl</i>, <i>Lapin pitäjä</i>). Paljas nimi ratkaistaan merkinnän muista osista. Nimi on pitäjä, jos merkinnässä on pitäjän kylä tai kirkonkylä (<i>Kodiksami, Lappi</i>) tai pitäjän lääni tai maakunta (<i>Lappi, Satakunta</i>). Nimi on alue, jos merkinnässä on alueen pitäjä (<i>Inari, Lappi</i>), alueen osa (<i>Tunturi-Lappi, Lappi</i>, <i>Viipurin lääni, Karjala</i>) tai vieras maa (<i>Karjala, Venäjä</i>). Jos nimen oikealla puolella on pitäjä, nimi on kylä tai talo (<i>Karjala, Pielavesi</i>). Kun näyttöä ei ole (<i>Lappi</i>, <i>Koivula, Lappi</i>), nimi tulkitaan alueeksi, eikä paikkaa sijoiteta samannimiseen pitäjään. Kortin painikkeella <i>Pitäjä Lappi Tl</i> tai <i>Pitäjä Karjala Tl</i> paikan voi siirtää pitäjään. Jos nimi on aineiston muissa merkinnöissä selvästi pitäjä vähintään kaksi kertaa niin usein kuin alue, myös näytöttömät merkinnät tulkitaan pitäjäksi.</p>
+    <p><b>Alueiden nimet.</b> Ohjelma tuntee maakuntien ja läänien lisäksi niiden osa-alueita ja nimimuotoja: Tunturi-Lappi, Itä-Lappi, Pohjois-Lappi, Meri-Lappi, Kemi-Tornio, Tornionlaakso, Peräpohjola, Lapland, Lappland, Karjalankannas, Laatokan Karjala, Raja-Karjala, Luovutettu Karjala, Keski-Karjala, Pielisen Karjala, Karelia ja Karelen sekä Venäjän Karjalan nimet (Karjalan tasavalta, Karjalan ASNT, Vienan Karjala, Itä-Karjala). Alueen nimeä ei tulkita pitäjäksi. Jos merkinnässä on alue mutta ei pitäjää (<i>Ivalo, Lappi</i>, <i>Pitkäranta, Raja-Karjala</i>, <i>Sukeva, Ylä-Savo, Pohjois-Savo</i>), kylää haetaan alueelta merkinnän kahdesta oikeanpuoleisimmasta osasta. Jos alueella on vain yksi sen niminen kylä, paikka sijoitetaan siihen tarkistettavaksi; jos samannimisiä kyliä on useita, ne ovat ehdokkaina. Venäjän Karjalan paikka, jonka pitäjä ei ole luovutetulla alueella (<i>Kemi, Karjalan ASNT</i>), on Suomen ulkopuolella. Alueiden rajat ovat ohjelmassa karkeita suorakaiteita.</p>
+    <p><b>Harvaan asutut alueet.</b> Lapissa, Koillismaalla, Kainuussa ja Suomenselällä kylät ovat kaukana toisistaan, ja saman pitäjän kylät voivat olla kymmenien kilometrien päässä kirkonkylästä. Etäisyysrajat (taso 5: 15 km, sumean haun 20 km, lähteen koordinaattien 5 ja 10 km sekä omien koordinaattien pitäjän rajat) kerrotaan siksi harvuuskertoimella, joka lasketaan kyläaineistosta: etäisyys viidenneksi lähimpään kylään jaettuna kymmenellä kilometrillä, vähintään 1 ja enintään 5. Kerroin on 1 noin 90 %:lla kylistä, joten Etelä- ja Keski-Suomessa rajat eivät muutu. Tason 5 laajennettu raja koskee vain koko nimen osumaa, ja kertoimeksi otetaan pienempi kylän ja pitäjän lähimmän kylän kertoimista (<i>Posio, Kuusamo</i> → Posion kylä 23 km Kuusamon kylistä; <i>Kinnula, Viitasaari</i> → Kinnula). Sumean haun laajennettu raja koskee vain yhden kirjaimen eroa.</p>
+    <p><b>Pohjoisen pitäjät.</b> Petsamon kylät sekä Sallan ja Kuusamon vuonna 1940 luovutettujen osien kylät ovat kyläaineistossa ilman pitäjää. Ohjelma liittää ne pitäjäänsä sijainnin perusteella (<i>Maattivuono, Petsamo</i>, <i>Kurtti, Salla</i>). Kuolajärvi tunnistetaan Sallan ja Muonionniska Muonion vanhaksi nimeksi; pelkkä <i>Kuolajärvi</i> sijoitetaan vanhaan kirkonkylään. Lappi kuului Oulun lääniin vuoteen 1938, joten <i>Sodankylä, Oulun lääni</i> ei ole lääniristiriita.</p>
     <p><b>Samannimiset pitäjät.</b> Pyhäjärvi-, Koski- ja Uusikirkko-nimisiä pitäjiä on useita. Ne erotetaan läänin lyhenteellä, kuten Kansallisarkiston kyläaineistossa ja Genissä: <i>Pyhäjärvi Ol</i> (Oulun lääni), <i>Pyhäjärvi Ul</i> (Uudenmaan lääni), <i>Pyhäjärvi Vpl</i> (Viipurin lääni), <i>Koski Tl</i> ja <i>Koski Hl</i>, <i>Uusikirkko Tl</i> ja <i>Uusikirkko Vpl</i>. Ohjelma tunnistaa lyhenteet Ul, Tl, Hl, Vpl, Ml, Kl, Vl, Ol, Ll ja Kyl myös pisteillä tai suluissa (<i>O.l.</i>, <i>(Ol)</i>) ja omana osanaan (<i>Pyhäjärvi, Ol</i>), sekä läänin tai maakunnan nimen (<i>Pyhäjärvi, Oulun lääni</i>, <i>Koski, Varsinais-Suomi</i>, <i>Uusikirkko, Karjala</i>). Lyhenne Vl tarkoittaa joskus Viipurin lääniä, joten <i>Uusikirkko Vl</i> tulkitaan Viipurin läänin Uusikirkoksi. Jos lääni puuttuu, kylä ratkaisee pitäjän (<i>Metsäkylä, Uusikirkko</i> → Uusikirkko Vpl). Jos merkinnässä ei ole kumpaakaan, paikka sijoitetaan yhteen kaimapitäjistä ja merkitään tarkistettavaksi.</p>
     <p><b>Käänteinen järjestys.</b> Tavallisesti kylä ja talo ovat ennen pitäjää (<i>talo, kylä, pitäjä</i>). Jos pitäjää edeltävistä osista ei löydy kylää, ohjelma kokeilee pitäjän jälkeen olevia osia (<i>Orivesi, Pehula, Maunula</i> → kylä Pehula). Jos merkinnässä on kaksi pitäjän nimeä eikä oikeanpuoleisimman pitäjän kylistä löydy mitään, ohjelma kokeilee toista pitäjää (<i>Orivesi Pajukanta Sakkola</i> → Oriveden Pajukanta, ei Kannaksen Sakkolan pitäjä). Käänteisessä järjestyksessä hyväksytään vain tarkka nimi tai vanha kirjoitusasu. Pitäjän kanssa samannimistä kylää ei valita (<i>Haapasaari, Aspö</i> on sama nimi kahdella kielellä). Näin löydetty kylä merkitään aina tarkistettavaksi.</p>
     <p>Jos samaan tasoon sopii yhtä hyvin kaksi eri kylää (esim. <i>Kansikas, Anttila</i>, jotka molemmat ovat Valkealan kyliä), paikka merkitään tarkistettavaksi. Vain pitäjän tasolla tunnetut tapahtumat sijoitetaan pitäjän kirkonkylään tai kaupungin keskustaan, ja kartalla ne näkyvät renkaana.</p>
@@ -385,14 +393,15 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     <ul>
       <li><b>Hyväksy</b> tai <b>Valitse</b> ehdokas, <b>Hae kylä</b> nimellä (koko Suomesta, lähimmät ensin) tai <b>Valitse kartalta</b> (napsauta kylän harmaata pistettä). Jos valitset kylän toisesta pitäjästä, myös pitäjä vaihtuu kylän pitäjäksi.</li>
       <li><b>Anna koordinaatit</b> sijoittaa paikan tarkkaan pisteeseen, esimerkiksi talon kohdalle tai Suomen ulkopuolelle. Kelpaavat muodot ovat WGS84 desimaaliasteina (<i>61.6114, 24.4476</i>, kuten Google Mapsissa) tai asteina ja minuutteina (<i>61°36′41″N 24°26′51″E</i>), ETRS-TM35FIN (<i>N 6833544 E 364637</i>, kuten Karttapaikassa ja Paikkatietoikkunassa) ja vanhojen peruskarttojen YKJ (<i>P 6836411 I 3364753</i>). Ohjelma näyttää tulkinnan ja lähimmän maakirjakylän ennen tallennusta. Selitteeseen voit kirjoittaa, mitä piste tarkoittaa (esim. <i>Sakkolan talo, peruskartta 1960</i>); selite näkyy kartan merkin nimenä ja tallennetuissa tiedostoissa. <b>Osoita piste kartalta</b> sijoittaa paikan napsauttamaasi kohtaan. Pitäjäksi tulee tunnistettu pitäjä, jos piste on sen kylien lähellä, muuten lähimmän kylän pitäjä.</li>
+      <li><b>Tapahtuman omat koordinaatit.</b> Paikat-välilehden valinnat koskevat paikkamerkintää eli kaikkia tapahtumia, joissa on sama paikkateksti. Yksittäiselle tapahtumalle annetaan oma sijainti <b>Henkilöt</b>-välilehdellä: avaa henkilö ja paina tapahtuman rivillä <b>Anna koordinaatit…</b>. Näin saman paikkamerkinnän tapahtumat voi sijoittaa eri paikkoihin (esim. eri taloihin), ja kartalle saa myös tapahtuman, jolla ei ole lähteessä paikkaa. Koordinaatit saa esimerkiksi Google Mapsista: napsauta paikkaa kartalla hiiren oikealla painikkeella ja sitten valikon ylintä riviä, jolloin koordinaatit kopioituvat leikepöydälle. Kelpaavat muodot ovat samat kuin paikkamerkinnällä, ja pisteen voi myös osoittaa kartalta. Tapahtuman omat koordinaatit ohittavat paikkamerkinnän tunnistuksen ja valinnat, ja ne voi muuttaa tai poistaa samasta painikkeesta. Ne tallentuvat selaimen muistiin ja paikkasanaston tiedostoon ja ovat voimassa, kun sama tiedosto avataan uudelleen. Tapahtuma tunnistetaan sen lajista, vuodesta ja paikkamerkinnästä sekä henkilön nimestä ja elinvuosista; jos jokin näistä muuttuu lähteessä, koordinaatit pitää antaa uudelleen. Muistiin tallennetaan vain tunnisteen tiiviste, tapahtuman laji, paikkamerkintä ja koordinaatit selitteineen, ei nimiä eikä vuosia.</li>
       <li><b>Vain pitäjä</b> sijoittaa paikan pitäjän kirkonkylään. Jos pitäjän nimellä on useita pitäjiä (esim. Koski Tl ja Koski Hl), kortissa on painike kullekin, ja valinnalla paikka siirtyy oikean pitäjän kirkonkylään. <b>Ei kartalle</b> jättää paikan pois kartalta. <b>Tulkitse Suomen paikaksi</b> ohittaa maatarkistuksen paikalle, jonka ohjelma on tulkinnut Suomen ulkopuoliseksi. <b>Käytä lähteen koordinaatteja</b> sijoittaa paikan lähteen (CSV- tai GEDCOM-tiedoston) koordinaatteihin, myös Suomen ulkopuolisen paikan.</li>
-      <li>Päätökset tallentuvat <b>paikkasanastoon</b> tämän selaimen muistiin ja ovat voimassa myös myöhemmin avattavissa tiedostoissa. Näin talon voi liittää kylään kerran. Sanaston voi tallentaa tiedostoon ja lukea toisella koneella (Tallenna-valikko).</li>
+      <li>Päätökset tallentuvat <b>paikkasanastoon</b> tämän selaimen muistiin ja ovat voimassa myös myöhemmin avattavissa tiedostoissa. Näin talon voi liittää kylään kerran. Sanaston voi tallentaa tiedostoon ja lukea toisella koneella (Tallenna-valikko). Samassa tiedostossa ovat myös tapahtumien omat koordinaatit.</li>
     </ul>
 
     <h3>4. Kartta, henkilöt ja suodatus</h3>
     <p>Kartan merkki kertoo, montako tapahtumaa paikassa on, ja sen värit tapahtumien lajit: <span class="dot" style="background:#16a34a"></span>syntymä ja kaste, <span class="dot" style="background:#e11d74"></span>vihkiminen, <span class="dot" style="background:#f97316"></span>asuinpaikka ja muut, <span class="dot" style="background:#5b21b6"></span>kuolema ja hautaus. Rengas tarkoittaa, että vain pitäjä on tiedossa. Pieni keltainen täplä kertoo, että paikassa on tarkistamattomia ehdotuksia. Kun henkilön tiedot ovat auki Henkilöt-välilehdellä, muut paikat himmenevät; muilla välilehdillä kaikki merkit näkyvät täysin värein. Kun karttaa lähennetään, näkyviin tulevat myös kaikki maakirjakylät harmaina pisteinä.</p>
     <p><b>Laaja kartta.</b> Yläpalkin tai kartan <b>Laaja kartta</b> -painike piilottaa luettelopaneelin, jolloin kartta täyttää koko ikkunan leveyden ja paikan tiedot avautuvat kartan päälle oikeaan reunaan. <b>Näytä luettelo</b> palauttaa paneelin; samoin käy, jos valitset kortista henkilön. Valinta säilyy, kun avaat ohjelman uudelleen samassa selaimessa. Kapealla näytöllä kartta on omalla välilehdellään, joten painiketta ei näytetä.</p>
-    <p>Napsauta merkkiä, niin näet paikan tapahtumat ja kylän tiedot (nimimuodot, pitäjät eri aikoina, linkit Vanhat kartat-, Karjalan kartat- ja muihin palveluihin, pitäjänkartta Astiassa, koordinaatit). <b>Henkilöt</b>-välilehdeltä näet henkilön tapahtumat ja hänen elämänpolkunsa kartalla. <b>Suodata</b>-välilehdellä voit rajata tapahtumien lajin, ajan, tarkkuuden ja lähteen.</p>
+    <p>Napsauta merkkiä, niin näet paikan tapahtumat ja kylän tiedot (nimimuodot, pitäjät eri aikoina, linkit Vanhat kartat-, Karjalan kartat- ja muihin palveluihin, pitäjänkartta Astiassa, koordinaatit). <b>Henkilöt</b>-välilehdeltä näet henkilön tapahtumat ja hänen elämänpolkunsa kartalla, ja voit antaa yksittäiselle tapahtumalle omat koordinaatit. <b>Suodata</b>-välilehdellä voit rajata tapahtumien lajin, ajan, tarkkuuden ja lähteen.</p>
 
     <h3>Näkymä ja sukuhaarat</h3>
     <p><b>Tiedoston laji.</b> Ohjelma tunnistaa avatun tiedoston lajin ja kertoo tulkintansa tiedostokortissa ja Suodata-välilehden kohdassa <b>Näkymä</b>. Genin esivanhempi- ja jälkipolviraporteissa laji ja juuri (sukupolvi 1) näkyvät raportista. GEDCOM-tiedostossa juureksi otetaan tiedoston ensimmäinen henkilö (Genissä se, jonka profiilista tiedosto ladattiin), ja laji päätellään siitä, kuinka moni muista henkilöistä on hänen esivanhempiaan tai jälkeläisiään puolisoineen: vähintään 90 % tarkoittaa esipolvi- tai jälkipolvitiedostoa, muuten tiedosto tulkitaan kaikki sukulaiset -tiedostoksi tai metsäksi. CSV-taulukossa ei ole sukulaisuussuhteita.</p>
@@ -401,7 +410,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     <p><b>Jälkipolvihaarat.</b> Jälkipolvinäkymässä jokainen juuren lapsi jälkeläisineen on oma haaransa omalla värillään, ja selitteessä näkyvät lasten nimet ja elinvuodet. Jos lapsia on yli kymmenen, yhdeksän suurinta haaraa saa oman värin ja loput ovat yhdessä haarassa <i>Muut lapset</i>. Jos juurella on aineistossa vain yksi lapsi, jako tehdään ensimmäisessä polvessa, jossa lapsia on useampi, ja suora linja sinne asti kuuluu juureen. Puoliso kuuluu puolisonsa haaraan (valinta <i>Jälkeläisten puolisot mukaan</i>). Henkilön tiedoissa näkyvät sukupolvi (juuri = 1) ja polveutumisnumero, esim. 1.3.2 = juuren kolmannen lapsen toinen lapsi; lapset numeroidaan syntymäjärjestyksessä. Sukukadossa henkilö kuuluu kaikkiin haaroihinsa. Sukuhaara, Sosa-numero, sukupolvi ja polveutumisnumero tallentuvat myös CSV- ja GeoJSON-tiedostoihin.</p>
     <h3>5. Tallenna</h3>
     <p><b>Karttakuva (PNG):</b> kartan <b>Tallenna karttakuva</b> -painike tai Tallenna-valikko tallentaa kartan näkyvän alueen kuvana. Kartta levitetään tallennuksen ajaksi koko ikkunan levyiseksi. Kuvassa ovat taustakartta ja kartalla näkyvät tapahtumamerkit (myös sukuhaaravärit ja korostetun henkilön elämänpolku) sekä alareunassa tapahtumien määrä, voimassa olevat rajaukset, värien selitys, mittakaava ja lähdetiedot. Jos karttapalvelu ei salli kuvan kopiointia, kuva tallennetaan ilman taustakarttaa. Käytä tätä toimintoa selaimen oman kuvankaappauksen sijaan, sillä selaimen tallentamissa kuvissa läpinäkyvät alueet voivat näkyä Windowsissa mustina.</p>
-    <p>Kartalla näkyvät tapahtumat voi tallentaa CSV-tiedostona (Excel) tai GeoJSON-tiedostona (QGIS). <b>Kaikki tapahtumat – CSV</b> sisältää myös suodatetut tapahtumat ja ne, joille ei ole paikkaa tai sijaintia; sarake <i>näkyy kartalla</i> kertoo syyn. Tiedostoissa on henkilön nimi, tunniste ja elinvuodet, tapahtuma, paikka lähteessä, kylä ja pitäjä, koordinaatit (WGS84 ja ETRS-TM35FIN) sekä sijainnin tarkkuus: <i>kylä</i>, <i>pitäjä</i> (kirkonkylä, kaupungin keskusta tai kylien keskipiste), <i>lähteen koordinaatit</i> tai <i>omat koordinaatit</i> selitteineen. Henkilön tunniste on GEDCOM-tiedostossa henkilön tunnus (Genin GEDCOMissa profiilin numero) ja Genin raportissa tiedoston juokseva numero. Kun sukuhaarajako on käytössä, tiedostoissa ovat mukana myös sukuhaara ja Sosa-numero. Ohjelman tallentaman CSV-tiedoston voi avata ohjelmassa uudelleen. Paikkaluettelo tunnistuksineen ja paikkasanasto tallentuvat omiksi tiedostoikseen.</p>
+    <p>Kartalla näkyvät tapahtumat voi tallentaa CSV-tiedostona (Excel) tai GeoJSON-tiedostona (QGIS). <b>Kaikki tapahtumat – CSV</b> sisältää myös suodatetut tapahtumat ja ne, joille ei ole paikkaa tai sijaintia; sarake <i>näkyy kartalla</i> kertoo syyn. Tiedostoissa on henkilön nimi, tunniste ja elinvuodet, tapahtuma, paikka lähteessä, kylä ja pitäjä, koordinaatit (WGS84 ja ETRS-TM35FIN) sekä sijainnin tarkkuus: <i>kylä</i>, <i>pitäjä</i> (kirkonkylä, kaupungin keskusta tai kylien keskipiste), <i>lähteen koordinaatit</i>, <i>omat koordinaatit</i> tai <i>tapahtuman omat koordinaatit</i> selitteineen. Henkilön tunniste on GEDCOM-tiedostossa henkilön tunnus (Genin GEDCOMissa profiilin numero) ja Genin raportissa tiedoston juokseva numero. Kun sukuhaarajako on käytössä, tiedostoissa ovat mukana myös sukuhaara ja Sosa-numero. Ohjelman tallentaman CSV-tiedoston voi avata ohjelmassa uudelleen. Paikkaluettelo tunnistuksineen ja paikkasanasto tallentuvat omiksi tiedostoikseen.</p>
 
     <h3>Lähteet ja lisenssit</h3>
     <ul>
@@ -420,7 +429,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     </ul>
     <p class="sub" id="buildInfo"></p>
     <h3>Tekijä</h3>
-    <p>Jari Aro<br>jari.t.aro (at) gmail.com<br>Sukukartta, versio __VERSIO__ (vaihe 1: GEDCOM- ja tekstitiedostot, paikantunnistus, tarkistus ja kartta; 0.2: sukuhaarat ja selkeämmät merkit; 0.3: Genin esivanhempi- ja jälkipolviraportit PDF- ja tekstitiedostoina; 0.4: Suomen ulkopuolisten paikkojen tunnistus; 0.5: karttakuvan tallennus; 0.6: CSV-taulukot; 0.6.1: Genin raporttien lukuvirheiden korjaukset; 0.6.2: GEDCOMin koordinaattien tarkistus ja Käytä lähteen koordinaatteja myös GEDCOM-paikoille; 0.7: käänteinen järjestys paikkamerkinnöissä, omat koordinaatit, kaikki tapahtumat CSV-tiedostoon; 0.7.1: läänin lyhenteet ja samannimiset pitäjät; 0.7.2: pitäjän kaimakylä, kaukaisten sumeiden osumien raja ja tarkempi perustelu; 0.7.3: ristikkäiset nimet ja maakunnan tai läänin ristiriita; 0.7.4: sumeasti tunnistettu pitäjä ja kaksikieliset merkinnät; 0.8.0: elossa olevat näytetään oletuksena, ja valinta piilottaa ne; 0.8.1: maalaiskunnat maalaispitäjiksi; 0.9.0: tiedoston lajin tunnistus ja näkymän valinta; 0.10.0: jälkipolvinäkymä; 0.17: Ruotsin pitäjät ja kylät, muiden Itämeren maiden kaupungit ja kylät sekä Inkerin pitäjät kartalle, Genin raporttien aikamääreet, Ruotsin läänikirjaimet, taivutetut kylännimet, laaja kartta)</p>
+    <p>Jari Aro<br>jari.t.aro (at) gmail.com<br>Sukukartta, versio __VERSIO__ (vaihe 1: GEDCOM- ja tekstitiedostot, paikantunnistus, tarkistus ja kartta; 0.2: sukuhaarat ja selkeämmät merkit; 0.3: Genin esivanhempi- ja jälkipolviraportit PDF- ja tekstitiedostoina; 0.4: Suomen ulkopuolisten paikkojen tunnistus; 0.5: karttakuvan tallennus; 0.6: CSV-taulukot; 0.6.1: Genin raporttien lukuvirheiden korjaukset; 0.6.2: GEDCOMin koordinaattien tarkistus ja Käytä lähteen koordinaatteja myös GEDCOM-paikoille; 0.7: käänteinen järjestys paikkamerkinnöissä, omat koordinaatit, kaikki tapahtumat CSV-tiedostoon; 0.7.1: läänin lyhenteet ja samannimiset pitäjät; 0.7.2: pitäjän kaimakylä, kaukaisten sumeiden osumien raja ja tarkempi perustelu; 0.7.3: ristikkäiset nimet ja maakunnan tai läänin ristiriita; 0.7.4: sumeasti tunnistettu pitäjä ja kaksikieliset merkinnät; 0.8.0: elossa olevat näytetään oletuksena, ja valinta piilottaa ne; 0.8.1: maalaiskunnat maalaispitäjiksi; 0.9.0: tiedoston lajin tunnistus ja näkymän valinta; 0.10.0: jälkipolvinäkymä; 0.17: Ruotsin pitäjät ja kylät, muiden Itämeren maiden kaupungit ja kylät sekä Inkerin pitäjät kartalle, Genin raporttien aikamääreet, Ruotsin läänikirjaimet, taivutetut kylännimet, laaja kartta; 0.18: alueen nimi vai samanniminen pitäjä (Karjala, Lappi), alueiden nimistö ja kylän haku alueelta, harvaan asuttujen alueiden etäisyysrajat, Petsamo ja pohjoisen pitäjien täydennykset; 0.19: tapahtuman omat koordinaatit Henkilöt-välilehdellä)</p>
   </div>
 </dialog>
 
@@ -472,6 +481,8 @@ const S = {
   // Koko aineisto; henkilot, tapahtumat ja paikat ovat siitä rajattu näkymä (elossa olevien piilotus, sovellaRajaus)
   kaikki: { henkilot: new Map(), tapahtumat: [], paikat: new Map() }, piilotaElavat: !!LS.get('piilotaElavat', false),
   sanasto: LS.get('sanasto', {}),
+  // 0.19: tapahtumakohtaiset koordinaatit: tapahtuman tunniste (tiiviste) -> { lat, lon, oma, selite, … }; tSel = henkilön tiedoissa avattu syöttöruutu
+  omat: (o => o && typeof o === 'object' && !Array.isArray(o) ? o : {})(LS.get('omatTapahtumat', {})), tSel: null,
   f: { tyypit: new Set(Object.keys(TYYPIT)), y1: null, y2: null, eiVuotta: true, varma: true, tarkista: true, pitaja: true, piilo: new Set() },
   pFilter: 'tarkista', pQuery: '', pSel: null, pShown: 0,
   hQuery: '', hSel: null, hShown: 0,
@@ -511,6 +522,7 @@ async function tuo(files) {
         S.kaikki.henkilot.set(g.id, g);
       }
       let n = 0;
+      const uudetTap = [];
       for (const t of L.tapahtumat) {
         const e = Object.assign({}, t, { id: lid + ':e' + (n++), lahde: lid, henkilot: t.henkilot.map(mid), elava: t.henkilot.some(id => el.elavat.has(id)) });
         e.vuosi = e.pvm ? e.pvm.vuosi : null;
@@ -521,7 +533,9 @@ async function tuo(files) {
           p.tapKaikki.push(e); p.dirty = true; e.p = p;
         }
         S.kaikki.tapahtumat.push(e);
+        uudetTap.push(e);
       }
+      asetaTapAvaimet(uudetTap);
       S.lahteet.push(src);
       S.haara.juuret[lid] = alkuNakyma(src);
       uudet.push(src);
@@ -567,8 +581,17 @@ async function luePdf(bytes) {
   return L;
 }
 const tapJarj = (a, b) => (a.pvm && a.pvm.lajittelu != null ? a.pvm.lajittelu : 1e9) - (b.pvm && b.pvm.lajittelu != null ? b.pvm.lajittelu : 1e9);
+// 0.18: paljaan alueen nimen (Lappi, Karjala), joka on myös pitäjän nimi, oletustulkinta lasketaan koko aineistosta.
+// Jos oletus muuttuu (tiedosto lisätään tai poistetaan), sitä käyttäneet paikat tunnistetaan uudelleen.
+function paivitaAlueOletukset() {
+  if (!A.asetaAlueOletukset([...S.kaikki.paikat.values()].map(p => p.paikka))) return false;
+  let n = 0;
+  for (const p of S.kaikki.paikat.values()) if (p.auto && p.auto.alueVaiPitaja) { p.dirty = true; n++; }
+  return n > 0;
+}
 // Paikat tunnistetaan erissä, jotta selain pysyy vastaavana myös suurilla tiedostoilla
 async function tunnistaPaikat() {
+  paivitaAlueOletukset();
   const tyo = [...S.kaikki.paikat.values()].filter(p => p.dirty);
   let t0 = performance.now(), n = 0;
   for (const p of tyo) {
@@ -585,11 +608,12 @@ async function tunnistaPaikat() {
 function lahinKyla(lat, lon) { const l = A.lahimmat(lat, lon, 1)[0]; return l ? { rivi: l[1], d: l[0] } : null; }
 // Pitäjä käyttäjän antamalle pisteelle: automaattisesti tunnistettu pitäjä, jos piste on sen kylien lähellä (15 km),
 // muuten lähimmän kylän pitäjä (enintään 5 km). Kauempana olevalle pisteelle (esim. ulkomailla) ei anneta pitäjää.
+// 0.18: rajat kerrotaan kylien harvuuskertoimella (Lapissa talo voi olla kymmenien kilometrien päässä lähimmästä kylästä).
 function pisteenPitaja(lat, lon, a) {
-  const L5 = A.lahimmat(lat, lon, 5), ap = a.tila === 'ulko' ? null : a.pitaja;
-  if (ap && ap.k >= 0 && L5.some(([d, k]) => d <= 15000 && k.pk.has(ap.k))) return ap;
-  if (ap && ap.k < 0 && ap.kaupunki && etaisyysM(lat, lon, ap.kaupunki.lat, ap.kaupunki.lon) <= 15000) return ap;
-  if (L5.length && L5[0][0] <= 5000) return A.kylanPitaja(L5[0][1]);
+  const L5 = A.lahimmat(lat, lon, 5), ap = a.tila === 'ulko' ? null : a.pitaja, hk = A.harvuusKerroin(lat, lon);
+  if (ap && ap.k >= 0 && L5.some(([d, k]) => d <= 15000 * hk && k.pk.has(ap.k))) return ap;
+  if (ap && ap.k < 0 && ap.kaupunki && etaisyysM(lat, lon, ap.kaupunki.lat, ap.kaupunki.lon) <= 15000 * hk) return ap;
+  if (L5.length && L5[0][0] <= 5000 * hk) return A.kylanPitaja(L5[0][1]);
   return null;
 }
 function pSijainti(pitaja) { const ps = pitaja ? A.pitajanSijainti(pitaja) : null; return ps ? { lat: ps.lat, lon: ps.lon, tyyppi: 'pitaja' } : null; }
@@ -640,6 +664,79 @@ function paivitaTulos(p) {
   }
   p.res = r;
 }
+/* ---------------- Tapahtumakohtaiset koordinaatit (0.19) ----------------
+   Paikkasanaston päätös koskee paikkamerkintää eli kaikkia tapahtumia, joissa on sama paikkateksti. Yksittäiselle
+   tapahtumalle voi lisäksi antaa omat koordinaatit Henkilöt-välilehdellä, myös tapahtumalle, jolla ei ole lähteessä
+   paikkaa. Ne ohittavat paikkamerkinnän tunnistuksen ja valinnat.
+   Tapahtuma tunnistetaan sisällöstään: laji, vuosi, paikkamerkintä ja henkilöt (nimi ja elinvuodet; jos vuosia ei
+   ole, myös vanhempien nimet). Sama tapahtuma löytyy siis, kun tiedosto avataan uudelleen tai sama henkilö on toisessa
+   tiedostossa. Selaimen muistiin ja sanastotiedostoon tallennetaan tunnisteen tiiviste, josta nimiä ei voi lukea. */
+function tiiviste(str) {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+}
+// Henkilön tunniste tapahtuman tunnisteessa: nimi ja elinvuodet; ilman vuosia myös vanhempien nimet
+function hTapTunniste(h) {
+  const v = (...ty) => { for (const k of ty) { const t = h.tap.find(x => x.tyyppi === k && x.vuosi != null); if (t) return t.vuosi; } return ''; };
+  const s = v('synt', 'kaste'), k = v('kuol', 'haud');
+  let out = `${fold(h.nimi)} ${s}–${k}`;
+  if (s === '' && k === '') { const nm = id => { const x = id && S.kaikki.henkilot.get(id); return x ? fold(x.nimi) : ''; }; out += ` (${nm(h.isa)}; ${nm(h.aiti)})`; }
+  return out;
+}
+// Tunnisteet yhden tiedoston tapahtumille. Jos tiedostossa on kaksi sisällöltään samaa tapahtumaa (esim. samannimiset
+// henkilöt ilman vuosia), ne erotetaan järjestysnumerolla.
+function asetaTapAvaimet(tap) {
+  const hk = new Map(), nahty = new Map();
+  const ht = id => { let x = hk.get(id); if (x == null) { const h = S.kaikki.henkilot.get(id); hk.set(id, x = h ? hTapTunniste(h) : '?'); } return x; };
+  for (const t of tap) {
+    const raaka = [t.tyyppi, t.vuosi ?? '', t.paikka ? t.paikka.avain : '', fold(t.lisa || ''), ...t.henkilot.map(ht).sort()].join(' | ');
+    const n = (nahty.get(raaka) || 0) + 1; nahty.set(raaka, n);
+    t.avain = 't' + tiiviste(n > 1 ? `${raaka} #${n}` : raaka);
+  }
+}
+// Tapahtuman tulos: tapahtuman omat koordinaatit tai paikkamerkinnän tunnistus (null = ei paikkaa)
+const tRes = t => t.oma || (t.p ? t.p.res : null);
+const EI_PAIKKAA = { tila: 'ei', tapa: '', kyla: null, pitaja: null, sijainti: null, ehdokkaat: [], muutOsat: [], selitys: 'Tapahtumalla ei ole lähteessä paikkaa.' };
+function omaTulos(t, d) {
+  const a = t.p && t.p.auto ? t.p.auto : EI_PAIKKAA, lk = lahinKyla(d.lat, d.lon), kartta = d.oma === 'kartta';
+  return { tila: 'kayttaja', kayttaja: true, tapahtumakohtainen: true, taso: 0, kyla: null, pitaja: pisteenPitaja(d.lat, d.lon, a), ehdokkaat: [], muutOsat: a.muutOsat || [],
+    tapa: kartta ? 'oma valinta: tapahtumalle kartalta osoitettu piste' : 'oma valinta: tapahtuman omat koordinaatit',
+    sijainti: { lat: d.lat, lon: d.lon, tyyppi: 'kayttaja', selite: d.selite || '' },
+    selitys: `Oma valinta tälle tapahtumalle: ${kartta ? 'kartalta osoitettu piste' : 'annetut koordinaatit'} ${SK.dec(d.lat, 5)} ${SK.dec(d.lon, 5)}${d.muoto && !kartta ? ` (${d.muoto}${d.syote ? ': ' + d.syote : ''})` : ''}.` +
+      (d.selite ? ` Selite: ${d.selite}.` : '') + (lk ? ` Lähin maakirjakylä ${lk.rivi.nimi} (${A.pitajaNimi(lk.rivi)}), ${fmtKm(lk.d)}.` : '') + (t.p ? ` Paikkamerkinnän tunnistus: ${a.selitys}` : ' Tapahtumalla ei ole lähteessä paikkaa.') };
+}
+const omaKelpaa = d => !!d && typeof d === 'object' && Number.isFinite(d.lat) && Number.isFinite(d.lon) && Math.abs(d.lat) <= 90 && Math.abs(d.lon) <= 180;
+// Sovittaa tallennetut koordinaatit avattuihin tapahtumiin; p.omia = paikkamerkinnän tapahtumat, joilla on omat koordinaatit
+function paivitaOmat() {
+  const on = Object.keys(S.omat).length > 0;
+  if (!on && !S.omiaOli) return;
+  for (const p of S.kaikki.paikat.values()) if (p.omia) p.omia = 0;
+  let n = 0;
+  for (const t of S.kaikki.tapahtumat) {
+    const d = on && Object.prototype.hasOwnProperty.call(S.omat, t.avain) ? S.omat[t.avain] : null;
+    if (omaKelpaa(d)) { t.oma = omaTulos(t, d); n++; if (t.p) t.p.omia = (t.p.omia || 0) + 1; }
+    else if (t.oma) t.oma = null;
+  }
+  S.omiaOli = n > 0;
+}
+// Paikkamerkinnän tila luetteloissa: jos jokaisella näkyvällä tapahtumalla on omat koordinaatit, merkintää ei tarvitse tarkistaa
+const pOmia = p => p.omia ? p.tap.reduce((n, t) => n + (t.oma ? 1 : 0), 0) : 0;
+const pTila = p => p.omia && p.tap.length && p.tap.every(t => t.oma) ? 'kayttaja' : p.res.tila;
+// Tapahtuman kuvaus käyttöliittymään: "Matti Esimerkki: syntymä 12.3.1850"
+function tapKuvaus(t) {
+  const hs = t.henkilot.map(id => S.kaikki.henkilot.get(id)).filter(Boolean).map(h => h.nimi).join(' ja ');
+  return `${hs}: ${TYYPIT[t.tyyppi].nimi.toLowerCase()}${t.lisa ? ` (${t.lisa})` : ''}${t.pvm ? ' ' + SK.pvmTeksti(t.pvm) : ''}`;
+}
+function asetaOma(t, d) {
+  // Tallennetaan vain sijainti, tapahtuman laji ja paikkamerkintä: ei nimiä eikä vuosia
+  if (d) S.omat[t.avain] = Object.assign({ tapahtuma: t.tyyppi, teksti: t.paikka ? t.paikka.teksti : '', aika: new Date().toISOString().slice(0, 10) }, d);
+  else delete S.omat[t.avain];
+  LS.set('omatTapahtumat', S.omat);
+  paivitaKaikki({ keepScroll: true });
+}
 function asetaPaatos(p, d) {
   if (d) S.sanasto[p.avain] = Object.assign({ teksti: p.paikka.teksti, aika: new Date().toISOString().slice(0, 10) }, d);
   else delete S.sanasto[p.avain];
@@ -658,6 +755,8 @@ function poistaLahde(id) {
   S.f.piilo.delete(id);
   delete S.haara.juuret[id];
   sovellaRajaus();
+  // 0.18: alueen ja samannimisen pitäjän oletus voi muuttua, kun tiedosto poistetaan
+  if (paivitaAlueOletukset()) { tunnistaPaikat().then(() => paivitaKaikki({})); return; }
   paivitaKaikki({});
 }
 // Näkymä koko aineistosta: elossa olevat ja heitä koskevat tapahtumat jätetään pois, jos ne on valittu piilotettaviksi.
@@ -796,7 +895,7 @@ function nakyyko(t) {
   if (S.f.piilo.has(t.lahde) || !S.f.tyypit.has(t.tyyppi)) return false;
   if (t.vuosi == null) { if (!S.f.eiVuotta && (S.f.y1 != null || S.f.y2 != null)) return false; }
   else { if (S.f.y1 != null && (t.pvm.vuosi2 || t.vuosi) < S.f.y1) return false; if (S.f.y2 != null && t.vuosi > S.f.y2) return false; }
-  const r = t.p && t.p.res;
+  const r = tRes(t);
   if (!r || !r.sijainti) return false;
   if (nakymaLaji(t.lahde) !== 'kaikki') {
     // Näkymän ulkopuoliset henkilöt (muut) näkyvät vain valinnalla; haaroja voi piilottaa
@@ -822,7 +921,7 @@ function laskeMerkit() {
   const haaraVari = haaraVariKaytossa();
   const m = new Map();
   for (const t of S.nakyvat) {
-    const r = t.p.res, k = sijaintiAvain(r);
+    const r = tRes(t), k = sijaintiAvain(r);
     let g = m.get(k);
     if (!g) m.set(k, g = { key: k, lat: r.sijainti.lat, lon: r.sijainti.lon, tyyppi: r.sijainti.tyyppi, kyla: r.sijainti.tyyppi === 'kyla' ? r.kyla : null, pitaja: r.pitaja, selite: r.sijainti.selite || '', ulkomaa: r.sijainti.ulkomaa || null, tap: [], ryh: {}, tark: 0 });
     const rk = haaraVari ? tapHaara(t) : TYYPIT[t.tyyppi].ryhma;
@@ -983,7 +1082,7 @@ const SKLayer = L.Layer.extend({
       html = `<b>${esc(merkinNimi(mk))}</b>${mk.kyla ? ` (${esc(A.pitajaNimi(mk.kyla))})` : mk.tyyppi === 'pitaja' ? ' – vain pitäjä tiedossa' : ''}<br>${mk.tap.length} tapahtuma${mk.tap.length > 1 ? 'a' : ''}${mk.tark ? `, ${mk.tark} tarkistamatta` : ''}<br>${erit}`;
       this._tip.setLatLng([mk.lat, mk.lon]);
     }
-    else { const r = h.rivi; html = `<b>${esc(r.nimi)}</b> (${esc(A.pitajaNimi(r))})${S.pick ? (S.pickTapa === 'piste' ? '<br>Napsauta: sijoita tähän' : '<br>Napsauta: valitse tämä kylä') : ''}`; this._tip.setLatLng([r.lat, r.lon]); }
+    else { const r = h.rivi; html = `<b>${esc(r.nimi)}</b> (${esc(A.pitajaNimi(r))})${S.pick ? (S.pickTapa === 'piste' || S.pickTapa === 'tpiste' ? '<br>Napsauta: sijoita tähän' : '<br>Napsauta: valitse tämä kylä') : ''}`; this._tip.setLatLng([r.lat, r.lon]); }
     this._tip.setContent(html); if (!m.hasLayer(this._tip)) m.openTooltip(this._tip);
   }
 });
@@ -1032,6 +1131,11 @@ function initMap() {
   MAP.on('click', e => {
     if (S.pick) {
       const h = LAYER.hit(e.containerPoint, true);
+      if (S.pickTapa === 'tpiste') {   // 0.19: piste yksittäiselle tapahtumalle
+        const t = S.pickTap, sel = S.pickSelite; setPick(null);
+        if (t) { S.tSel = null; asetaOma(t, { oma: 'kartta', lat: +e.latlng.lat.toFixed(6), lon: +e.latlng.lng.toFixed(6), selite: sel }); toast(`${tapKuvaus(t)} → ${SK.dec(e.latlng.lat, 5)} ${SK.dec(e.latlng.lng, 5)}`); }
+        return;
+      }
       if (S.pickTapa === 'piste') {
         const p = S.paikat.get(S.pick), sel = S.pickSelite; setPick(null);
         if (p) { asetaPaatos(p, { tyyppi: 'koord', oma: 'kartta', lat: +e.latlng.lat.toFixed(6), lon: +e.latlng.lng.toFixed(6), selite: sel }); toast(`${p.paikka.teksti} → ${SK.dec(e.latlng.lat, 5)} ${SK.dec(e.latlng.lng, 5)}`); }
@@ -1066,11 +1170,17 @@ function updateSenateHint() {
   if (on && MAP.getZoom() < SENATE_MINZOOM) { h.innerHTML = 'Senaatin kartasto näkyy vasta lähennettäessä (noin mittakaavasta 1:140 000). <button class="btn sm" data-zoom="1">Lähennä</button>'; h.hidden = false; }
   else h.hidden = true;
 }
-function setPick(avain, tapa, selite) {
-  S.pick = avain; S.pickTapa = avain ? tapa || 'kyla' : null; S.pickSelite = selite || '';
+function setPick(avain, tapa, selite, tap) {
+  S.pick = avain; S.pickTapa = avain ? tapa || 'kyla' : null; S.pickSelite = selite || ''; S.pickTap = avain ? tap || null : null;
   const h = $('#mapHint');
   if (MAP) L.DomUtil[avain ? 'addClass' : 'removeClass'](MAP.getContainer(), 'map-pick');
-  if (avain) {
+  if (avain && S.pickTap) {
+    // 0.19: piste yksittäiselle tapahtumalle (Henkilöt-välilehti)
+    const r = tRes(S.pickTap), s = r && (r.sijainti || (r.pitaja && pSijainti(r.pitaja)));
+    h.innerHTML = `Osoita sijainti tapahtumalle <b>${esc(tapKuvaus(S.pickTap))}</b>: napsauta karttaa. <button class="btn sm" data-peru="1">Peru</button>`; h.hidden = false;
+    if (MAP.getZoom() < 10 && s) MAP.setView([s.lat, s.lon], 11);
+    showTab('kartta');
+  } else if (avain) {
     const p = S.paikat.get(avain);
     h.innerHTML = (S.pickTapa === 'piste' ? `Osoita tarkka sijainti paikalle <b>${esc(p.paikka.teksti)}</b>: napsauta karttaa.` : `Valitse kylä paikalle <b>${esc(p.paikka.teksti)}</b>: napsauta kylän pistettä.`) + ` <button class="btn sm" data-peru="1">Peru</button>`; h.hidden = false;
     if (MAP.getZoom() < 10) { const s = p.res.sijainti || (p.res.pitaja && pSijainti(p.res.pitaja)); if (s) MAP.setView([s.lat, s.lon], 11); }
@@ -1094,7 +1204,7 @@ function henkilonPolku() {
   const out = [];
   for (const t of h.tap) {
     if (!nakyyko(t)) continue;
-    const r = t.p.res, k = sijaintiAvain(r);
+    const r = tRes(t), k = sijaintiAvain(r);
     if (out.length && out[out.length - 1].key === k) continue;
     out.push({ key: k, lat: r.sijainti.lat, lon: r.sijainti.lon });
   }
@@ -1208,14 +1318,41 @@ function lahdeMerkki(id) {
 }
 function tapTaulu(tap, opts = {}) {
   const rows = tap.slice().sort(tapJarj).map(t => {
-    const ty = TYYPIT[t.tyyppi];
+    const ty = TYYPIT[t.tyyppi], r = tRes(t);
     const hs = t.henkilot.map(id => S.henkilot.get(id)).filter(Boolean);
     const nimet = hs.map(h => `<a data-henkilo="${esc(h.id)}">${esc(h.nimi)}</a>`).join(' ja ');
-    const pa = opts.paikka ? `<td>${t.p ? `<span class="dot ${TILA[t.p.res.tila] ? TILA[t.p.res.tila].cls : ''}" title="${esc(TILA[t.p.res.tila] ? TILA[t.p.res.tila].nimi : '')}"></span>${esc(t.p.res.kyla ? t.p.res.kyla.nimi : t.p.res.pitaja ? t.p.res.pitaja.nimi + ' (pitäjä)' : '–')}<div class="sub">${esc(t.paikka.teksti)}</div>` : '<span class="sub">ei paikkaa</span>'}</td>` : `<td class="sub">${esc(t.paikka ? t.paikka.teksti : '')}</td>`;
-    return `<tr${opts.paikka && t.p && t.p.res.sijainti ? ` class="go" data-paikka="${esc(t.p.avain)}"` : ''}><td style="white-space:nowrap">${esc(SK.pvmTeksti(t.pvm) || '–')}<div class="sub"><span class="ty" style="background:${RYHMAT[ty.ryhma].vari}"></span>${esc(ty.nimi)}${t.lisa ? ` (${esc(t.lisa)})` : ''}</div></td>${opts.henkilo === false ? '' : `<td>${nimet}${lahdeMerkki(t.lahde)}</td>`}${pa}</tr>`;
+    let pa;
+    if (opts.paikka) {
+      // 0.19: omat koordinaatit näytetään selitteellä; muokkaa = painike tapahtuman omille koordinaateille
+      const om = r && r.sijainti && r.sijainti.tyyppi === 'kayttaja';
+      const nimi = !r ? '' : om ? (r.sijainti.selite || 'Omat koordinaatit') + (r.pitaja ? ` (${r.pitaja.nimi})` : '') : r.kyla ? r.kyla.nimi : r.pitaja ? r.pitaja.nimi + ' (pitäjä)' : '–';
+      const ala = [t.paikka ? t.paikka.teksti : '', t.oma ? `tapahtuman omat koordinaatit ${SK.dec(r.sijainti.lat, 5)} ${SK.dec(r.sijainti.lon, 5)}` : ''].filter(Boolean).join(' · ');
+      const nappi = opts.muokkaa ? `<button class="btn sm tkb" data-tkoord="${esc(t.id)}" aria-expanded="${S.tSel === t.id}" title="Sijoita tämä tapahtuma omiin koordinaatteihin. Muut saman paikkamerkinnän tapahtumat pysyvät paikallaan.">${t.oma ? 'Muuta koordinaatteja…' : 'Anna koordinaatit…'}</button>` : '';
+      pa = `<td>${nappi}${r ? `<span class="dot ${TILA[r.tila] ? TILA[r.tila].cls : ''}" title="${esc(TILA[r.tila] ? TILA[r.tila].nimi : '')}"></span>${esc(nimi)}` : '<span class="sub">ei paikkaa</span>'}${ala ? `<div class="sub">${esc(ala)}</div>` : ''}</td>`;
+    } else pa = `<td class="sub">${esc(t.paikka ? t.paikka.teksti : '')}</td>`;
+    return `<tr${opts.paikka && r && r.sijainti ? ` class="go" data-tap="${esc(t.id)}"` : ''}><td style="white-space:nowrap">${esc(SK.pvmTeksti(t.pvm) || '–')}<div class="sub"><span class="ty" style="background:${RYHMAT[ty.ryhma].vari}"></span>${esc(ty.nimi)}${t.lisa ? ` (${esc(t.lisa)})` : ''}</div></td>${opts.henkilo === false ? '' : `<td>${nimet}${lahdeMerkki(t.lahde)}</td>`}${pa}</tr>` +
+      (opts.muokkaa && S.tSel === t.id ? tapKoordRivi(t) : '');
   }).join('');
   return `<table class="evt"><thead><tr><th>Aika ja tapahtuma</th>${opts.henkilo === false ? '' : '<th>Henkilö</th>'}<th>${opts.paikka ? 'Paikka' : 'Paikka lähteessä'}</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
+// 0.19: syöttöruutu tapahtuman omille koordinaateille (Henkilöt-välilehti)
+const KOORD_OHJE_TAP = 'Liitä koordinaatit esimerkiksi Google Mapsista (61.6114, 24.4476). Kelpaavat myös asteet ja minuutit (61°36′41″N 24°26′51″E), ETRS-TM35FIN (N ja E) ja YKJ (P ja I). Pisteen voi myös osoittaa kartalta.';
+function tapKoordRivi(t) {
+  const d = omaKelpaa(S.omat[t.avain]) ? S.omat[t.avain] : null, muita = t.p ? t.p.tap.length - 1 : 0;
+  const sama = S.kaikki.tapahtumat.reduce((n, x) => n + (x.avain === t.avain ? 1 : 0), 0);
+  const huom = (!t.p ? 'Tapahtumalla ei ole lähteessä paikkaa, joten se näkyy kartalla vain omilla koordinaateilla.'
+    : muita ? `Koordinaatit koskevat vain tätä tapahtumaa. Paikkamerkintä ”${t.paikka.teksti}” on myös ${fmtInt(muita)} muulla tapahtumalla; kaikille yhteinen sijainti valitaan Paikat-välilehdellä.`
+    : 'Koordinaatit koskevat vain tätä tapahtumaa.') + (sama > 1 ? ` Sama tapahtuma on avatuissa tiedostoissa ${sama} kertaa, ja koordinaatit koskevat niitä kaikkia.` : '');
+  const arvo = !d ? '' : d.oma === 'syote' && d.syote ? d.syote : `${d.lat.toFixed(6)}, ${d.lon.toFixed(6)}`;
+  return `<tr class="kedit"><td colspan="2"><div class="kbox">
+      <input class="srch" id="tKoordIn" type="text" autocomplete="off" spellcheck="false" aria-label="Tapahtuman koordinaatit" placeholder="Koordinaatit, esim. 61.6114, 24.4476 tai N 6833544 E 364637" value="${esc(arvo)}">
+      <input class="srch" id="tKoordSel" type="text" autocomplete="off" aria-label="Selite" placeholder="Selite (vapaaehtoinen), esim. Sakkolan talo" value="${esc(d ? d.selite || '' : '')}">
+      <div class="tulk" id="tKoordTulk">${esc(KOORD_OHJE_TAP)}</div>
+      <div class="row2"><button class="btn sm pri" data-tact="ok" disabled>Sijoita koordinaatteihin</button><button class="btn sm" data-tact="piste">Osoita piste kartalta</button>${d ? '<button class="btn sm" data-tact="poista">Poista omat koordinaatit</button>' : ''}<button class="btn sm" data-tact="sulje">Sulje</button></div>
+      <div class="sub" style="margin-top:6px">${esc(huom)}</div>
+    </div></td></tr>`;
+}
+const valittuTap = () => { const h = S.hSel && S.henkilot.get(S.hSel); return h && S.tSel ? h.tap.find(t => t.id === S.tSel) || null : null; };
 function kortti(html) {
   const c = $('#card');
   c.innerHTML = html; c.hidden = false; c.scrollTop = 0;
@@ -1290,13 +1427,14 @@ $$('#tabs button').forEach(b => b.addEventListener('click', () => showTab(b.data
 
 function laske() {
   const c = { varma: 0, kayttaja: 0, tarkista: 0, pitaja: 0, ei: 0, ulko: 0, ohita: 0, oma: 0, eiPaikkaa: 0, yht: S.tapahtumat.length };
-  for (const t of S.tapahtumat) { if (!t.p) c.eiPaikkaa++; else c[t.p.res.tila] = (c[t.p.res.tila] || 0) + 1; }
+  for (const t of S.tapahtumat) { const r = tRes(t); if (!r) c.eiPaikkaa++; else c[r.tila] = (c[r.tila] || 0) + 1; }
   const pc = { varma: 0, kayttaja: 0, tarkista: 0, pitaja: 0, ei: 0, ulko: 0, ohita: 0, oma: 0 };
-  for (const p of S.paikat.values()) pc[p.res.tila] = (pc[p.res.tila] || 0) + 1;
+  for (const p of S.paikat.values()) { const k = pTila(p); pc[k] = (pc[k] || 0) + 1; }
   c.paikat = pc;
   return c;
 }
 function paivitaKaikki(opts = {}) {
+  paivitaOmat();
   paivitaHaarat();
   laskeMerkit();
   paivitaSelite();
@@ -1347,21 +1485,23 @@ $('#v-tiedostot').addEventListener('click', e => {
   else if (b.dataset.hide) { S.f.piilo.has(b.dataset.hide) ? S.f.piilo.delete(b.dataset.hide) : S.f.piilo.add(b.dataset.hide); paivitaKaikki({}); }
   else if (b.dataset.goto) { S.pFilter = b.dataset.goto; S.pSel = null; naytaNakyma('paikat'); }
   else if (b.dataset.sanasto === 'vie') vieSanasto();
-  else if (b.dataset.sanasto === 'tyhjenna') { if (confirm('Tyhjennetäänkö paikkasanasto? Kaikki omat paikkapäätökset poistuvat tästä selaimesta.')) { S.sanasto = {}; LS.set('sanasto', S.sanasto); for (const p of S.kaikki.paikat.values()) paivitaTulos(p); paivitaKaikki({}); } }
+  else if (b.dataset.sanasto === 'tyhjenna') { if (confirm('Tyhjennetäänkö paikkasanasto? Kaikki omat paikkapäätökset ja tapahtumien omat koordinaatit poistuvat tästä selaimesta.')) { S.sanasto = {}; LS.set('sanasto', S.sanasto); S.omat = {}; LS.set('omatTapahtumat', S.omat); S.tSel = null; for (const p of S.kaikki.paikat.values()) paivitaTulos(p); paivitaKaikki({}); } }
 });
 function renderSanastoInfo() {
-  const n = Object.keys(S.sanasto).length;
+  const n = Object.keys(S.sanasto).length, m = Object.keys(S.omat).length;   // 0.19: m = tapahtumien omat koordinaatit
+  const kaytossa = m ? S.kaikki.tapahtumat.reduce((x, t) => x + (t.oma ? 1 : 0), 0) : 0;
   $('#sanastoInfo').innerHTML = `${n ? `Tähän selaimeen on tallennettu <b>${fmtInt(n)}</b> omaa paikkapäätöstä. Ne ovat voimassa kaikissa avattavissa tiedostoissa.` : 'Omia paikkapäätöksiä ei ole vielä tallennettu. Ne syntyvät, kun tarkistat paikkoja Paikat-välilehdellä.'}
-    <div class="row2" style="margin-top:6px">${n ? '<button class="btn sm" data-sanasto="vie">Tallenna tiedostoon</button>' : ''}<label class="btn sm" for="sanastoIn">Lue tiedostosta…</label>${n ? '<button class="btn sm" data-sanasto="tyhjenna">Tyhjennä</button>' : ''}</div>`;
+    ${m ? ` Lisäksi <b>${fmtInt(m)}</b> tapahtumalle on annettu omat koordinaatit Henkilöt-välilehdellä${S.lahteet.some(x => !x.virhe) ? `; avatuissa tiedostoissa niistä on käytössä ${fmtInt(kaytossa)}` : ''}.` : ''}
+    <div class="row2" style="margin-top:6px">${n || m ? '<button class="btn sm" data-sanasto="vie">Tallenna tiedostoon</button>' : ''}<label class="btn sm" for="sanastoIn">Lue tiedostosta…</label>${n || m ? '<button class="btn sm" data-sanasto="tyhjenna">Tyhjennä</button>' : ''}</div>`;
 }
 
 /* --- Paikat --- */
 const P_CHIPS = [['tarkista', 'Tarkistettavat'], ['pitaja', 'Vain pitäjä'], ['ei', 'Ei tunnistettu'], ['ulko', 'Suomen ulkopuolella'], ['varma', 'Varmat'], ['kayttaja', 'Omat valinnat'], ['kaikki', 'Kaikki']];
 const PAGE = 150;
 function paikkaListaan(p) {
-  const r = p.res;
-  if (S.pFilter === 'kayttaja') { if (!S.sanasto[p.avain]) return false; }
-  else if (S.pFilter !== 'kaikki' && r.tila !== S.pFilter && !(S.pFilter === 'ei' && r.tila === 'ohita')) return false;
+  const r = p.res, tila = pTila(p);   // 0.19: tapahtumien omat koordinaatit voivat kattaa koko paikkamerkinnän
+  if (S.pFilter === 'kayttaja') { if (!S.sanasto[p.avain] && !pOmia(p)) return false; }
+  else if (S.pFilter !== 'kaikki' && tila !== S.pFilter && !(S.pFilter === 'ei' && tila === 'ohita')) return false;
   if (S.pQuery) { const q = fold(S.pQuery); if (!fold(p.paikka.teksti).includes(q) && !(r.kyla && fold(r.kyla.nimi).includes(q)) && !(r.pitaja && fold(r.pitaja.nimi).includes(q)) && !(r.ulkomaa && fold(r.ulkomaa.nimi).includes(q))) return false; }
   return true;
 }
@@ -1378,7 +1518,7 @@ function tulosTeksti(r) {
 }
 function renderPaikat(reset) {
   const c = laske().paikat;
-  const kayt = Object.keys(S.sanasto).filter(k => S.paikat.has(k)).length;
+  let kayt = 0; for (const p of S.paikat.values()) if (S.sanasto[p.avain] || pOmia(p)) kayt++;
   $('#pChips').innerHTML = P_CHIPS.filter(([k]) => k !== 'ulko' || c.ulko || S.pFilter === 'ulko').map(([k, t]) => { const n = k === 'kaikki' ? S.paikat.size : k === 'kayttaja' ? kayt : k === 'ei' ? (c.ei || 0) + (c.ohita || 0) : (c[k] || 0); return `<button data-pf="${k}" class="${S.pFilter === k ? 'act' : ''}">${esc(t)} <b>${fmtInt(n)}</b></button>`; }).join('');
   const lista = [...S.paikat.values()].filter(paikkaListaan).sort((a, b) => b.tap.length - a.tap.length || coll.compare(a.paikka.teksti, b.paikka.teksti));
   S.pLista = lista;
@@ -1390,8 +1530,9 @@ function renderPaikat(reset) {
   $('#pMore').textContent = end < lista.length ? `Näytetään ${fmtInt(end)} / ${fmtInt(lista.length)} – vieritä alas, niin lisää latautuu` : lista.length ? `${fmtInt(lista.length)} paikkamerkintää` : '';
 }
 function paikkaRivi(p) {
-  const r = p.res, sel = S.pSel === p.avain;
-  return `<li data-p="${esc(p.avain)}" class="${sel ? 'sel' : ''}"><div class="prow"><span class="dot ${TILA[r.tila].cls}" title="${esc(TILA[r.tila].nimi)}"></span><span class="pt">${esc(p.paikka.teksti)}</span><span class="pc" title="Tapahtumia">${p.tap.length}</span><span class="pr">→ ${tulosTeksti(r)}</span></div>${sel ? paikkaTiedot(p) : ''}</li>`;
+  const r = p.res, sel = S.pSel === p.avain, tila = pTila(p), oo = pOmia(p);
+  const tulos = oo && oo === p.tap.length ? `tapahtum${oo > 1 ? 'illa' : 'alla'} omat koordinaatit` : tulosTeksti(r) + (oo ? ` <span class="sub">· ${oo} tapahtumalla omat koordinaatit</span>` : '');
+  return `<li data-p="${esc(p.avain)}" class="${sel ? 'sel' : ''}"><div class="prow"><span class="dot ${TILA[tila].cls}" title="${esc(TILA[tila].nimi)}"></span><span class="pt">${esc(p.paikka.teksti)}</span><span class="pc" title="Tapahtumia">${p.tap.length}</span><span class="pr">→ ${tulos}</span></div>${sel ? paikkaTiedot(p) : ''}</li>`;
 }
 function paikkaTiedot(p) {
   const r = p.res, d = S.sanasto[p.avain];
@@ -1402,12 +1543,14 @@ function paikkaTiedot(p) {
   }).join('');
   const tap = p.tap.slice().sort(tapJarj);
   const monta = S.lahteet.filter(x => !x.virhe).length > 1;
-  const evs = tap.slice(0, 8).map(t => { const hs = t.henkilot.map(id => S.henkilot.get(id)).filter(Boolean); return `<li>${esc(SK.pvmTeksti(t.pvm) || '–')} ${esc(TYYPIT[t.tyyppi].nimi.toLowerCase())}: ${hs.map(h => `<a data-henkilo="${esc(h.id)}">${esc(h.nimi)}</a>`).join(' ja ')}${monta ? ` <span class="sub">(${esc((S.lahteet.find(x => x.id === t.lahde) || {}).nimi || '')})</span>` : ''}</li>`; }).join('');
+  const evs = tap.slice(0, 8).map(t => { const hs = t.henkilot.map(id => S.henkilot.get(id)).filter(Boolean); return `<li>${esc(SK.pvmTeksti(t.pvm) || '–')} ${esc(TYYPIT[t.tyyppi].nimi.toLowerCase())}: ${hs.map(h => `<a data-henkilo="${esc(h.id)}">${esc(h.nimi)}</a>`).join(' ja ')}${monta ? ` <span class="sub">(${esc((S.lahteet.find(x => x.id === t.lahde) || {}).nimi || '')})</span>` : ''}${t.oma ? ' <span class="sub">· omat koordinaatit</span>' : ''}</li>`; }).join('');
+  const oo = pOmia(p);
   const pk = p.paikka.lat != null ? p.paikka : null;
   const pkEro = pk && r.sijainti && r.sijainti.tyyppi !== 'oma' ? etaisyysM(r.sijainti.lat, r.sijainti.lon, pk.lat, pk.lon) : null;
   const pkVert = r.lahdeKoord && r.lahdeKoord.ero != null ? ` · ${fmtKm(r.lahdeKoord.ero)} ${r.lahdeKoord.mihin}` : pkEro != null ? ` · ${fmtKm(pkEro)} tunnistetusta sijainnista` : '';
   return `<div class="pdet">
     <div class="sel">${esc(r.selitys)}</div>
+    ${oo ? `<div class="note">${oo === p.tap.length ? (oo > 1 ? `Kaikilla ${oo} tapahtumalla` : 'Tapahtumalla') : `${oo} tapahtumalla ${p.tap.length} tapahtumasta`} on omat koordinaatit, jotka on annettu Henkilöt-välilehdellä. Tämän paikkamerkinnän tunnistus ja valinnat eivät koske niitä.</div>` : ''}
     ${pk ? `<div class="sub" style="margin-top:4px">Lähteen koordinaatit: ${SK.dec(pk.lat, 5)} ${SK.dec(pk.lon, 5)}${pk.koordOletus ? ' (Genin oletussijainti Suomelle)' : pkVert}</div>` : ''}
     ${cand ? `<h4>Ehdokkaat</h4>${cand}` : ''}
     <h4>Toiminnot</h4>
@@ -1475,13 +1618,14 @@ $('#pList').addEventListener('input', debounce(e => { if (e.target.id === 'kylaH
 $('#pList').addEventListener('input', e => { if (e.target.id === 'koordIn') { const p = S.paikat.get(S.pSel); if (p) tulkitseKoord(p); } });
 $('#pList').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'koordIn' || e.target.id === 'koordSel')) { const b = $('#pList [data-act="koordok"]'); if (b && !b.disabled) b.click(); } });
 // Näyttää koordinaattikentän tulkinnan: muoto, desimaaliasteet ja etäisyydet lähimpään kylään ja nykyiseen sijaintiin
-function tulkitseKoord(p) {
-  const inp = $('#koordIn'), out = $('#koordTulk'), ok = $('#pList [data-act="koordok"]'); if (!inp || !out) return;
+const KOORD_OHJE = 'Kelpaavat muodot: WGS84 desimaaliasteina tai asteina ja minuutteina (esim. 61°36′41″N 24°26′51″E), ETRS-TM35FIN (N ja E) ja YKJ (P ja I). Tarkan pisteen voit myös osoittaa kartalta.';
+function naytaKoordTulkinta(inp, out, ok, s, ohje) {
+  if (!inp || !out || !ok) return;
   const v = inp.value.trim();
-  if (!v) { out.className = 'tulk'; out.textContent = 'Kelpaavat muodot: WGS84 desimaaliasteina tai asteina ja minuutteina (esim. 61°36′41″N 24°26′51″E), ETRS-TM35FIN (N ja E) ja YKJ (P ja I). Tarkan pisteen voit myös osoittaa kartalta.'; ok.disabled = true; return; }
+  if (!v) { out.className = 'tulk'; out.textContent = ohje; ok.disabled = true; return; }
   const k = SK.lueKoordinaatit(v);
   if (k.virhe) { out.className = 'tulk virhe'; out.textContent = k.virhe; ok.disabled = true; return; }
-  const lk = lahinKyla(k.lat, k.lon), s = p.res.sijainti;
+  const lk = lahinKyla(k.lat, k.lon);
   const [E, N] = SK.Koord.wgsToTm35(k.lat, k.lon);
   out.className = 'tulk';
   out.innerHTML = `Tulkinta: ${esc(k.muoto)} → <b>${SK.dec(k.lat, 5)} ${SK.dec(k.lon, 5)}</b>${k.lat > 59 && k.lat < 71 && k.lon > 19 && k.lon < 33 ? ` (ETRS-TM35FIN N ${Math.round(N)} E ${Math.round(E)})` : ''}.` +
@@ -1489,6 +1633,9 @@ function tulkitseKoord(p) {
     (s ? ` Nykyisestä sijainnista ${fmtKm(etaisyysM(s.lat, s.lon, k.lat, k.lon))}.` : '');
   ok.disabled = false;
 }
+function tulkitseKoord(p) { naytaKoordTulkinta($('#koordIn'), $('#koordTulk'), $('#pList [data-act="koordok"]'), p.res.sijainti, KOORD_OHJE); }
+// 0.19: sama tulkinta Henkilöt-välilehden tapahtumalle
+function tulkitseTapKoord() { const t = valittuTap(); if (!t) return; const r = tRes(t); naytaKoordTulkinta($('#tKoordIn'), $('#tKoordTulk'), $('#hDetail [data-tact="ok"]'), r && r.sijainti, KOORD_OHJE_TAP); }
 function haeKylaListaan(p, q) {
   const box = $('#kylaTulos'); if (!box) return;
   const res = A.haeKylaa(q, p.res.pitaja, 40);
@@ -1511,9 +1658,9 @@ function renderHenkilot(reset) {
   if (reset) S.hShown = 0;
   const end = Math.min(lista.length, Math.max(S.hShown, PAGE)); S.hShown = end;
   $('#hList').innerHTML = lista.slice(0, end).map(h => {
-    const s = h.tap.find(t => (t.tyyppi === 'synt' || t.tyyppi === 'kaste') && t.p);
+    const s = h.tap.find(t => (t.tyyppi === 'synt' || t.tyyppi === 'kaste') && tRes(t)), sr = s && tRes(s);
     const lm = lahdeMerkki(h.lahde) ? (S.lahteet.find(x => x.id === h.lahde) || {}).nimi : '';
-    const bp = [s ? 's. ' + (s.p.res.kyla ? s.p.res.kyla.nimi + ', ' + (s.p.res.pitaja ? s.p.res.pitaja.nimi : '') : s.paikka.teksti) : '', lm].filter(Boolean).join(' · ');
+    const bp = [s ? 's. ' + (sr.kyla ? sr.kyla.nimi + ', ' + (sr.pitaja ? sr.pitaja.nimi : '') : s.oma && (sr.sijainti.selite || !s.paikka) ? sr.sijainti.selite || 'omat koordinaatit' : s.paikka.teksti) : '', lm].filter(Boolean).join(' · ');
     const hd = haaraVariKaytossa() ? `<span class="dot" style="background:${haaraVari(henkHaara(h.id))}" title="${esc(haaraNimi(henkHaara(h.id)))}"></span>` : '';
     return `<div class="hl" data-h="${esc(h.id)}"><span>${hd}${esc(hNimi(h))}${h.elossa ? '<span class="tag el" title="Ei kuolin- tai hautaustietoa ja syntynyt alle 100 vuotta sitten (arvio)">elossa</span>' : ''}</span><span class="y">${esc(elinvuodet(h))}</span>${bp ? `<span class="bp">${esc(bp)}</span>` : ''}</div>`;
   }).join('') || '<div class="hint" style="padding:10px">Ei osumia.</div>';
@@ -1547,21 +1694,44 @@ function renderHenkilo() {
     ${haaraTieto(h)}
     ${sukulaiset.length ? `<dl class="stat" style="margin-top:8px">${sukulaiset.map(([t, a]) => `<dt>${t}</dt><dd>${a.filter(id => S.henkilot.has(id)).map(hLinkki).join('<br>')}</dd>`).join('')}</dl>` : ''}
     <h2 class="vh2">Tapahtumat</h2>
-    ${h.tap.length ? tapTaulu(h.tap, { paikka: true, henkilo: false }) : '<div class="hint">Ei tapahtumia.</div>'}
-    <div class="hint">Punainen katkoviiva kartalla näyttää henkilön tapahtumapaikat aikajärjestyksessä. Napsauta tapahtumaa, niin kartta siirtyy sen paikkaan.</div>`;
+    ${h.tap.length ? tapTaulu(h.tap, { paikka: true, henkilo: false, muokkaa: true }) : '<div class="hint">Ei tapahtumia.</div>'}
+    <div class="hint">Punainen katkoviiva kartalla näyttää henkilön tapahtumapaikat aikajärjestyksessä. Napsauta tapahtumaa, niin kartta siirtyy sen paikkaan. <b>Anna koordinaatit…</b> sijoittaa yksittäisen tapahtuman omiin koordinaatteihin, myös tapahtuman, jolla ei ole lähteessä paikkaa.</div>`;
 }
 $('#hSearch').addEventListener('input', debounce(e => { S.hQuery = e.target.value.trim(); renderHenkilot(true); }, 200));
 $('#v-henkilot').addEventListener('scroll', e => { const b = e.target; if (!$('#hListWrap').hidden && b.scrollTop + b.clientHeight > b.scrollHeight - 300 && S.hLista && S.hShown < S.hLista.length) { S.hShown += PAGE; renderHenkilot(false); } });
 $('#v-henkilot').addEventListener('click', e => {
-  const t = e.target.closest('[data-h],[data-henkilo],#hBack,tr[data-paikka],[data-nesi],[data-njalki]'); if (!t) return;
+  // 0.19: tapahtuman omat koordinaatit
+  const kb = e.target.closest('[data-tkoord],[data-tact]');
+  if (kb) {
+    if (kb.dataset.tkoord) { S.tSel = S.tSel === kb.dataset.tkoord ? null : kb.dataset.tkoord; renderHenkilo(); if (S.tSel) { const inp = $('#tKoordIn'); if (inp) { inp.focus(); tulkitseTapKoord(); inp.scrollIntoView({ block: 'nearest' }); } } return; }
+    const ev = valittuTap(); if (!ev) return;
+    const selite = $('#tKoordSel') ? $('#tKoordSel').value.trim() : '';
+    if (kb.dataset.tact === 'sulje') { S.tSel = null; renderHenkilo(); }
+    else if (kb.dataset.tact === 'poista') { S.tSel = null; asetaOma(ev, null); toast('Tapahtuman omat koordinaatit poistettu'); }
+    else if (kb.dataset.tact === 'piste') setPick('tapahtuma', 'tpiste', selite, ev);
+    else if (kb.dataset.tact === 'ok') {
+      const syote = $('#tKoordIn').value.trim(), k = SK.lueKoordinaatit(syote);
+      if (k.virhe) return;
+      S.tSel = null;
+      asetaOma(ev, { oma: 'syote', lat: +k.lat.toFixed(6), lon: +k.lon.toFixed(6), muoto: k.muoto, syote, selite });
+      if (MAP) MAP.setView([k.lat, k.lon], Math.max(MAP.getZoom(), 12));
+      toast(`${tapKuvaus(ev)} → ${SK.dec(k.lat, 5)} ${SK.dec(k.lon, 5)}`);
+    }
+    return;
+  }
+  if (e.target.closest('.kedit')) return;
+  const t = e.target.closest('[data-h],[data-henkilo],#hBack,tr[data-tap],[data-nesi],[data-njalki]'); if (!t) return;
   if (t.dataset.njalki) { const h = S.henkilot.get(t.dataset.njalki); asetaNakyma(h.lahde, 'jalki', h.id, null); return; }
   if (t.dataset.nesi) { const h = S.henkilot.get(t.dataset.nesi); asetaNakyma(h.lahde, 'esi', h.id, t.dataset.puoliso || null); return; }
-  if (t.id === 'hBack') { S.hSel = null; renderHenkilot(false); updateSenateHint(); if (LAYER) LAYER._draw(); return; }
+  if (t.id === 'hBack') { S.hSel = null; S.tSel = null; renderHenkilot(false); updateSenateHint(); if (LAYER) LAYER._draw(); return; }
   if (t.dataset.h || t.dataset.henkilo) { valitseHenkilo(t.dataset.h || t.dataset.henkilo); return; }
-  if (t.dataset.paikka) { const p = S.paikat.get(t.dataset.paikka); if (!p || !p.res.sijainti) return; const mk = S.merkit.find(m => m.key === sijaintiAvain(p.res)); if (mk) avaaMerkki(mk, { pan: true }); else if (MAP) MAP.setView([p.res.sijainti.lat, p.res.sijainti.lon], Math.max(MAP.getZoom(), 10)); }
+  if (t.dataset.tap) { const h = S.henkilot.get(S.hSel), ev = h && h.tap.find(x => x.id === t.dataset.tap), r = ev && tRes(ev); if (!r || !r.sijainti) return; const mk = S.merkit.find(m => m.key === sijaintiAvain(r)); if (mk) avaaMerkki(mk, { pan: true }); else if (MAP) MAP.setView([r.sijainti.lat, r.sijainti.lon], Math.max(MAP.getZoom(), 10)); }
 });
+$('#v-henkilot').addEventListener('input', e => { if (e.target.id === 'tKoordIn') tulkitseTapKoord(); });
+$('#v-henkilot').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'tKoordIn' || e.target.id === 'tKoordSel')) { const b = $('#hDetail [data-tact="ok"]'); if (b && !b.disabled) b.click(); } });
 function valitseHenkilo(id) {
   if (!S.henkilot.has(id)) return;
+  if (S.hSel !== id) S.tSel = null;
   S.hSel = id;
   if (document.body.classList.contains('laajakartta')) asetaLaaja(false);   // 0.17
   if (tabNyt() !== 'henkilot') naytaNakyma('henkilot'); else renderHenkilot(false);
@@ -1866,14 +2036,14 @@ function sijaintiTeksti(r) {
   if (s.ulkomaa) return s.ulkomaa.vienti;
   if (s.tyyppi === 'kyla') return 'kylä';
   if (s.tyyppi === 'oma') return 'lähteen koordinaatit';
-  if (s.tyyppi === 'kayttaja') return /kartalta/.test(r.tapa) ? 'omat koordinaatit (kartalta osoitettu)' : 'omat koordinaatit';
+  if (s.tyyppi === 'kayttaja') return (r.tapahtumakohtainen ? 'tapahtuman omat koordinaatit' : 'omat koordinaatit') + (/kartalta/.test(r.tapa) ? ' (kartalta osoitettu)' : '');
   const ps = r.pitaja ? A.pitajanSijainti(r.pitaja) : null;
   return ps ? `pitäjä (${ps.tapa === 'kaupunki' ? 'kaupungin keskusta' : ps.tapa === 'kirkonkylä' ? 'kirkonkylä' : 'kylien keskipiste'})` : 'pitäjä';
 }
 // Henkilön tunniste lähdetiedostossa: GEDCOMin tunniste ilman @-merkkejä (Genin GEDCOMissa profiilin numero), muuten tiedoston juokseva numero
 const hTunniste = h => String(h.id).replace(/^L\d+:/, '').replace(/^@|@$/g, '');
 function tapahtumaRivi(t) {
-  const r = t.p ? t.p.res : null, s = r && r.sijainti;
+  const r = tRes(t), s = r && r.sijainti;
   const hs = t.henkilot.map(id => S.henkilot.get(id)).filter(Boolean);
   let N = '', E = '';
   if (s) { const [e, n] = Koord.wgsToTm35(s.lat, s.lon); N = Math.round(n); E = Math.round(e); }
@@ -1922,7 +2092,7 @@ function vie(fmt, opt) {
     const rows = [SK.csvRivi(head)];
     for (const t of lista) {
       const x = tapahtumaRivi(t);
-      const nakyy = nak.has(t) ? 'kyllä' : !t.paikka ? 'ei (ei paikkaa)' : !(t.p && t.p.res && t.p.res.sijainti) ? 'ei (ei sijaintia)' : 'ei (suodatettu)';
+      const tr = tRes(t), nakyy = nak.has(t) ? 'kyllä' : tr && tr.sijainti ? 'ei (suodatettu)' : !t.paikka ? 'ei (ei paikkaa)' : 'ei (ei sijaintia)';
       rows.push(SK.csvRivi([x.henkilo, x.henkilo_tunniste, x.elinvuodet, x.tapahtuma, x.paivamaara, x.vuosi, x.paikka_lahteessa, x.kyla, x.kyla_tunniste, x.pitaja, x.sijainti, x.selite, x.tunnistus, x.varmuus, SK.dec(x.lat, 6), SK.dec(x.lon, 6), x.N, x.E, x.lahde, ...(kaikki ? [nakyy] : []), ...(hj ? [x.haara] : []), ...(he ? [x.sosa] : []), ...(hjp ? [x.polvi, x.numero] : [])]));
     }
     download('﻿' + rows.join('\r\n'), `sukukartta_${kaikki ? 'kaikki_tapahtumat' : 'tapahtumat'}_${stamp()}.csv`, 'text/csv');
@@ -1945,21 +2115,26 @@ function vie(fmt, opt) {
   }
 }
 function vieSanasto() {
-  const n = Object.keys(S.sanasto).length;
-  if (!n) { toast('Paikkasanastossa ei ole vielä omia päätöksiä.'); return; }
-  download(JSON.stringify({ ohjelma: 'Sukukartta', versio: '__VERSIO__', tallennettu: stamp(), selitys: 'Paikkamerkintä (pienillä kirjaimilla) -> oma päätös: kylä (Kansallisarkiston kylän tunniste), vain pitäjä, ei kartalle, Suomen paikka tai koordinaatit (lähteen tai omat, WGS84).', paatokset: S.sanasto }, null, 1), `sukukartta_paikkasanasto_${stamp()}.json`, 'application/json');
-  toast(`Tallennettu ${n} paikkapäätöstä`);
+  const n = Object.keys(S.sanasto).length, m = Object.keys(S.omat).length;
+  if (!n && !m) { toast('Paikkasanastossa ei ole vielä omia päätöksiä.'); return; }
+  download(JSON.stringify({ ohjelma: 'Sukukartta', versio: '__VERSIO__', tallennettu: stamp(),
+    selitys: 'paatokset: paikkamerkintä (pienillä kirjaimilla) -> oma päätös: kylä (Kansallisarkiston kylän tunniste), vain pitäjä, ei kartalle, Suomen paikka tai koordinaatit (lähteen tai omat, WGS84). tapahtumat: yksittäisen tapahtuman tunniste (tiiviste tapahtuman lajista, vuodesta, paikasta ja henkilöstä; nimiä ei tallenneta) -> tapahtuman omat koordinaatit (WGS84).',
+    paatokset: S.sanasto, tapahtumat: S.omat }, null, 1), `sukukartta_paikkasanasto_${stamp()}.json`, 'application/json');
+  toast(`Tallennettu ${n} paikkapäätöstä${m ? ` ja ${m} tapahtuman omat koordinaatit` : ''}`);
 }
 $('#sanastoIn').addEventListener('change', async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
     const j = JSON.parse(new TextDecoder().decode(await lueTiedosto(f)));
-    const p = j.paatokset || j; let n = 0;
+    const p = j.paatokset || j; let n = 0, m = 0;
     for (const [k, v] of Object.entries(p)) if (v && typeof v === 'object' && ['kyla', 'pitaja', 'ohita', 'suomi', 'koord'].includes(v.tyyppi) && (v.tyyppi !== 'kyla' || A.BY_ID.has(v.id))) { S.sanasto[k] = v; n++; }
     LS.set('sanasto', S.sanasto);
+    // 0.19: tapahtumien omat koordinaatit
+    if (j.paatokset && j.tapahtumat && typeof j.tapahtumat === 'object') for (const [k, v] of Object.entries(j.tapahtumat)) if (/^t[0-9a-f]{16}$/.test(k) && omaKelpaa(v)) { S.omat[k] = v; m++; }
+    if (m) LS.set('omatTapahtumat', S.omat);
     for (const q of S.kaikki.paikat.values()) paivitaTulos(q);
     paivitaKaikki({});
-    toast(`Luettu ${n} paikkapäätöstä tiedostosta ${f.name}`);
+    toast(`Luettu ${n} paikkapäätöstä${m ? ` ja ${m} tapahtuman omat koordinaatit` : ''} tiedostosta ${f.name}`);
   } catch (err) { toast('Paikkasanastoa ei voitu lukea: ' + err.message, 4000); }
 });
 const menu = $('#saveMenu');
